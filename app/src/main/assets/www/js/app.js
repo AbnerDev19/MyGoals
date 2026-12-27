@@ -11,12 +11,12 @@
 
   const adapter = ST.browserAdapter();
   const loaded = ST.load(adapter);
-  let S = loaded.state;
+  let S = loaded.state, hold = loaded.status === 'stale';
   const ui = { tab: 'hoje', sel: D.todayKey(), asel: D.todayKey(), awk: D.weekStartKey(D.todayKey()), aview: g.innerWidth < 600 ? 'dia' : 'semana', jtab: 'miss', achf: 'all', histN: 30, rg: '12m', q: '', tg: '', ov: null, day: D.todayKey(), banners: [] };
   let lastFocus = null, toastTimer = null, nameTimer = null, saveFailed = false;
 
   const ctx = () => ({ s: S, ui, today: D.todayKey(), now: D.now() });
-  const TABS = [['hoje', 'Hoje', 'today'], ['prog', 'Jornada', 'journey'], ['agenda', 'Agenda', 'agenda'], ['dia', 'Diário', 'diary'], ['aju', 'Ajustes', 'settings']];
+  const TABS = [['hoje', 'Hoje', 'today'], ['prog', 'Jornada', 'journey'], ['agenda', 'Agenda', 'agenda'], ['dia', 'Diário', 'diary']];
 
   /* ---------- tema e barras do sistema ---------- */
   function applyTheme() {
@@ -40,10 +40,11 @@
     ui.banners = ui.banners.filter((b) => b.id !== id);
     if (text) ui.banners.push({ id, kind, text, dismissible: dismissible !== false });
   }
-  const bannersHtml = () => ui.banners.map((b) => '<div class="banner' + (b.kind === 'info' ? ' info' : '') + '" role="' + (b.kind === 'info' ? 'status' : 'alert') + '">' + I(b.kind === 'info' ? 'info' : 'alert') + '<div class="grow">' + esc(b.text) + (b.id === 'save' ? '<br><button class="btn sm" data-a="retrysave">Tentar salvar de novo</button> <button class="btn sm" data-a="export">Exportar backup</button>' : '') + '</div>' + (b.dismissible ? '<button class="icon-btn" style="width:36px;height:36px" data-a="dismiss" data-id="' + b.id + '" aria-label="Fechar aviso">' + I('x') + '</button>' : '') + '</div>').join('');
+  const bannersHtml = () => ui.banners.map((b) => '<div class="banner' + (b.kind === 'info' ? ' info' : '') + '" role="' + (b.kind === 'info' ? 'status' : 'alert') + '">' + I(b.kind === 'info' ? 'info' : 'alert') + '<div class="grow">' + esc(b.text) + (b.id === 'save' ? '<br><button class="btn sm" data-a="retrysave">Tentar salvar de novo</button> <button class="btn sm" data-a="export">Exportar backup</button>' : b.id === 'stale' ? '<br><button class="btn sm" data-a="usestale">Usar dados antigos</button>' : '') + '</div>' + (b.dismissible ? '<button class="icon-btn" style="width:36px;height:36px" data-a="dismiss" data-id="' + b.id + '" aria-label="Fechar aviso">' + I('x') + '</button>' : '') + '</div>').join('');
 
   /* ---------- persistência ---------- */
   function persist() {
+    if (hold) return false;
     const r = ST.save(adapter, S);
     if (!r.ok) { saveFailed = true; banner('save', 'error', 'Não foi possível salvar suas alterações. ' + (ST.ERROR_TEXT[r.error] || ''), false); }
     else if (saveFailed) { saveFailed = false; banner('save', 'error', null); }
@@ -103,7 +104,7 @@
 
   function openConfirm(o) { openOv(Object.assign({ k: 'confirm', danger: true, label: 'Confirmar', back: ui.ov && ui.ov.k !== 'confirm' ? ui.ov : null }, o)); }
   const CONFIRM = {
-    delHabit(id) { mutate(() => A.deleteHabit(S, id), () => { ui.ov = null; lastFocus = null; }); toast('Hábito excluído'); },
+    delHabit(id) { mutate(() => A.archiveHabit(S, id), () => { ui.ov = null; lastFocus = null; }); toast('Hábito arquivado'); },
     delTask(id) { mutate(() => A.deleteTask(S, id), () => { ui.ov = null; }); toast('Tarefa excluída'); },
     delNote(id) { mutate(() => A.deleteNote(S, id), () => { ui.ov = null; }); toast('Nota excluída'); },
     clear() {
@@ -209,6 +210,9 @@
 
   /* ---------- ações (delegação de eventos) ---------- */
   const ACTIONS = {
+    usestale() { hold = false; banner('stale', 'error', null); persist(); render(); },
+    unarchive(el) { const x = S.goals.find((y) => y.id === el.dataset.id); if (x) { delete x.archived; persist(); render(); } },
+    tmove(el) { mutate(() => A.updateTask(S, el.dataset.id, { date: D.todayKey() })); },
     tab(el) { ui.tab = el.dataset.v; ui.ov = null; render(); g.scrollTo(0, 0); },
     sel(el) { ui.sel = el.dataset.d; render(); },
     selwk(el) { ui.sel = D.addKey(ui.sel, +el.dataset.v); render(); },
@@ -229,7 +233,7 @@
       if (r.ok === false) { if ($('f-name')) $('f-name').setAttribute('aria-invalid', 'true'); showFormError(r.error); return; }
       persist(); toast(ov.id ? 'Hábito atualizado.' : 'Hábito criado. ' + A.describe(r)); ui.ov = null; render();
     },
-    hdelask(el) { const gl = S.goals.find((x) => x.id === el.dataset.id); openConfirm({ title: 'Excluir "' + (gl ? gl.name : 'hábito') + '"?', body: 'Os registros deste hábito serão apagados. O XP já ganho continua no seu histórico.', label: 'Excluir hábito', what: 'delHabit', arg: el.dataset.id }); },
+    hdelask(el) { const gl = S.goals.find((x) => x.id === el.dataset.id); openConfirm({ title: 'Arquivar "' + (gl ? gl.name : 'hábito') + '"?', body: 'Ele sai das listas, mas os registros e a sequência continuam. Dá para restaurar em Ajustes.', label: 'Arquivar hábito', what: 'delHabit', arg: el.dataset.id }); },
     tnew() { openOv({ k: 'task', id: null, draft: { t: '', date: ui.tab === 'agenda' ? ui.asel : ui.sel, time: '', prio: false } }); },
     tedit(el) { const t = S.tasks.find((x) => x.id === el.dataset.id); if (t) openOv({ k: 'task', id: t.id, draft: { t: t.t, date: t.date, time: t.time, prio: t.prio === 1 } }); },
     tsave() {
@@ -349,6 +353,7 @@
   applyTheme();
   const today = D.todayKey();
   if (loaded.status === 'migrated') banner('mig', 'info', 'Seus dados foram atualizados para a versão 3 do MyGoals. Uma cópia dos dados antigos continua guardada no aparelho.');
+  if (loaded.status === 'stale') banner('stale', 'error', loaded.message, false);
   if (loaded.status === 'recovered') banner('rec', 'error', loaded.message);
   if (loaded.status === 'unavailable') banner('unav', 'error', loaded.message, false);
   if (loaded.warnings && loaded.warnings.length) banner('warn', 'info', loaded.warnings.join(' '));

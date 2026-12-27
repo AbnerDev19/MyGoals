@@ -54,6 +54,7 @@
       let parsed = null;
       try { parsed = JSON.parse(r2.value); } catch (e) { parsed = null; }
       const n = parsed ? S.normalize(parsed) : { ok: false };
+      if (n.ok && r3.ok && r3.value) return { state: n.state, status: 'stale', warnings: n.warnings, message: 'Seus dados atuais estão ilegíveis. Estes são dados ANTIGOS (v2). Nada será salvo até você confirmar.' };
       if (n.ok) return { state: n.state, status: 'migrated', warnings: n.warnings, migratedFrom: 2 };
     }
     if (r3.ok && r3.value) return { state: S.emptyState(), status: 'recovered', warnings: [], message: 'Não foi possível ler seus dados salvos. Eles foram preservados em uma cópia interna; importe um backup, se tiver.' };

@@ -37,6 +37,7 @@
   /** Excluir hábito: remove registros; XP já ganho permanece (histórico preservado). */
   const deleteHabit = (s, id) => withXp(s, () => ({ ok: H.remove(s, id) }));
 
+  const archiveHabit = (s, id) => withXp(s, (today) => { const x = s.goals.find((y) => y.id === id); if (x) x.archived = today; return { ok: !!x }; });
   const createTask = (s, input) => withXp(s, () => T.create(s, input));
   const updateTask = (s, id, input) => withXp(s, () => T.update(s, id, input));
   const toggleTask = (s, id) => withXp(s, (today) => {
@@ -56,6 +57,8 @@
   const saveNote = (s, note) => withXp(s, (today) => {
     if (!String(note.t || '').trim() && !String(note.b || '').trim()) return { ok: false, empty: true };
     const clean = { id: note.id, t: String(note.t || '').slice(0, 200), b: String(note.b || '').slice(0, MG.schema.LIMITS.noteBody), c: Math.max(0, Math.min(7, +note.c || 0)), tags: [...new Set((note.tags || []).map((x) => String(x).trim().slice(0, 30)).filter(Boolean))].slice(0, 20), pin: !!note.pin, ts: D.now().getTime() };
+    const old = s.notes.find((x) => x.id === clean.id);
+    clean.createdAt = old ? old.createdAt || old.ts : clean.ts;
     const i = s.notes.findIndex((x) => x.id === clean.id);
     if (i >= 0) {
       // Só abrir e fechar a nota não muda a data (ela conta para sequência, missões e ordem da lista).
@@ -117,6 +120,6 @@
     return s;
   }
 
-  MG.actions = { toggleHabit, adjustHabit, createHabit, updateHabit, deleteHabit, createTask, updateTask, toggleTask, deleteTask, saveNote, deleteNote, newNote, claimMission, setName, setTheme, describe, sampleState };
+  MG.actions = { toggleHabit, adjustHabit, createHabit, updateHabit, deleteHabit, archiveHabit, createTask, updateTask, toggleTask, deleteTask, saveNote, deleteNote, newNote, claimMission, setName, setTheme, describe, sampleState };
   if (typeof module !== 'undefined') module.exports = MG.actions;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

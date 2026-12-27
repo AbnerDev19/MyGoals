@@ -87,7 +87,7 @@
     const days = new Set(Object.keys(s.game.legacyActiveDays));
     s.goals.forEach((gl) => { const m = s.e[gl.id] || {}; Object.keys(m).forEach((k) => { if (m[k] > 0) days.add(k); }); });
     s.tasks.forEach((t) => { if (t.done) days.add(t.doneAt || t.date); });
-    s.notes.forEach((n) => { const k = D.dateFromTs(n.ts); if (k) days.add(k); });
+    s.notes.forEach((n) => { const k = D.dateFromTs(n.createdAt || n.ts); if (k) days.add(k); });
     return days;
   }
   /** Sequência atual: dias consecutivos terminando hoje (ou ontem, se hoje ainda não teve atividade). */
@@ -219,7 +219,7 @@
     const claims = Object.keys(s.game.missionClaims);
     const dailyClaims = claims.filter((k) => k.startsWith('d_')).length, weeklyClaims = claims.filter((k) => k.startsWith('w_')).length;
     const maxGoalStreak = Math.max(0, ...s.goals.map((gl) => H.stats(s, gl, todayKey).best));
-    const dailyGoals = s.goals.filter((gl) => gl.type !== 'weekly' && gl.start <= todayKey);
+    const dailyGoals = s.goals.filter((gl) => gl.type !== 'weekly' && !gl.archived && gl.start <= todayKey);
     const perfect = dailyGoals.length > 0 && dailyGoals.every((gl) => H.isComplete(s, gl, todayKey));
     const balanced = (wins > 0 ? 1 : 0) + (tasks > 0 ? 1 : 0) + (notes > 0 ? 1 : 0);
     const streak = currentStreak(days, todayKey), lvl = levelOf(xp);

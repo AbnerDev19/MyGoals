@@ -15,7 +15,7 @@
   /** Todos os itens do dia: hábitos diários, metas semanais e tarefas. */
   function dayItems(s, key, todayKey) {
     const items = [];
-    s.goals.filter((gl) => H.isActiveOn(gl, key)).forEach((gl) => {
+    s.goals.filter((gl) => H.isActiveOn(gl, key) && !(gl.archived && key >= gl.archived)).forEach((gl) => {
       const done = H.isComplete(s, gl, key);
       items.push({ kind: 'habit', id: gl.id, goal: gl, weekly: gl.type === 'weekly', title: gl.name, time: '', done, state: itemState(done, key, todayKey), ratio: H.ratio(s, gl, key) });
     });
@@ -29,6 +29,7 @@
     const daily = items.filter((i) => !i.weekly);
     const done = daily.filter((i) => i.done).length;
     return {
+      overdue: key === todayKey ? s.tasks.filter((t) => !t.done && t.date < todayKey).map((t) => ({ kind: 'task', id: t.id, task: t, done: false, state: 'overdue' })) : [],
       items, total: daily.length, done, pct: daily.length ? Math.round((done / daily.length) * 100) : 0,
       allDone: daily.length > 0 && done === daily.length,
       pendingTasks: items.filter((i) => i.kind === 'task' && !i.done),

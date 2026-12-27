@@ -68,7 +68,7 @@
     targets.sort((a, b) => D.cmp(a.from, b.from));
     if (!targets.length) targets = [{ from: start, target }];
     else if (type !== 'check') { /* mantém histórico; o alvo atual é o último */ }
-    return { id: r.id, name, emoji: str(r.emoji, 8), color: COLOR_RE.test(r.color) ? r.color : COLORS[0], type, target: type === 'check' ? 1 : targets[targets.length - 1].target, unit: str(r.unit, 20), start, targets: type === 'check' ? [{ from: start, target: 1 }] : targets };
+    return { ...(D.isKey(r.archived) ? { archived: r.archived } : {}),  id: r.id, name, emoji: str(r.emoji, 8), color: COLOR_RE.test(r.color) ? r.color : COLORS[0], type, target: type === 'check' ? 1 : targets[targets.length - 1].target, unit: str(r.unit, 20), start, targets: type === 'check' ? [{ from: start, target: 1 }] : targets };
   }
   function buildTask(r) {
     const t = str(r.t, 200).trim();
@@ -79,7 +79,7 @@
   function buildNote(r) {
     const tags = (Array.isArray(r.tags) ? r.tags : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 30)).slice(0, LIMITS.tags);
     const ts = num(r.ts, 0, 8.64e15, Date.now());
-    return { id: r.id, t: str(r.t, 200), b: str(r.b, LIMITS.noteBody), c: Math.round(num(r.c, 0, 7, 0)), tags: [...new Set(tags)], pin: r.pin === true, ts };
+    return { id: r.id, t: str(r.t, 200), b: str(r.b, LIMITS.noteBody), c: Math.round(num(r.c, 0, 7, 0)), tags: [...new Set(tags)], pin: r.pin === true, ts, createdAt: num(r.createdAt, 0, 8.64e15, ts) };
   }
   function buildLedgerEntry(r) {
     if (!KINDS.includes(r.kind) || !SRCS.includes(r.src) || typeof r.key !== 'string' || !r.key || r.key.length > 160) return null;

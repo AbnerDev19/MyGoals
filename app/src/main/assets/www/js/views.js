@@ -18,6 +18,7 @@
   const bar = (pct, cls) => '<div class="bar ' + (cls || '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>';
   const head = (eyebrow, title, right) => '<header class="page-head"><div>' + (eyebrow ? '<div class="eyebrow">' + eyebrow + '</div>' : '') + '<h1>' + title + '</h1></div>' + (right || '') + '</header>';
   const sectionH = (icon, title, count) => '<div class="section-h"><h2>' + (icon ? I(icon) : '') + title + '</h2>' + (count != null ? '<span class="count">' + count + '</span>' : '') + '</div>';
+  const gear = () => '<button class="avatar" data-a="tab" data-v="aju" aria-label="Abrir ajustes e perfil">' + I('settings') + '</button>';
   const nameOf = (s) => (s.p.name || '').trim();
   const cap1 = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
   const labelDate = (key) => D.longLabel(D.parse(key));
@@ -79,9 +80,7 @@
     let out = head(esc(cap1(labelDate(sel))), isToday ? esc(greet + (nm ? ', ' + nm : '')) : esc(D.WEEKDAYS_LONG[D.parse(sel).getDay()].replace(/^./, (x) => x.toUpperCase())), avatar);
     out += '<div class="weeknav"><button class="icon-btn" data-a="selwk" data-v="-7" aria-label="Semana anterior">' + I('chevron-left') + '</button>' + (isToday ? '<span class="small muted">Esta semana</span>' : '<button class="btn ghost sm" data-a="seltoday">Voltar para hoje</button>') + '<button class="icon-btn" data-a="selwk" data-v="7" aria-label="Próxima semana">' + I('chevron-right') + '</button></div>';
     out += '<div class="weekstrip" role="group" aria-label="Dias da semana">' + mon.map((k, i) => '<button data-a="sel" data-d="' + k + '" aria-pressed="' + (k === sel) + '"' + (k === today ? ' class="is-today" aria-label="Hoje, ' + esc(labelDate(k)) + '"' : ' aria-label="' + esc(labelDate(k)) + '"') + '><small>' + D.WEEKDAYS_SHORT[i] + '</small><b>' + D.parse(k).getDate() + '</b></button>').join('') + '</div>';
-    out += '<section class="card progress-card' + (sum.allDone ? ' complete' : '') + '" style="margin-top:12px;flex-wrap:wrap" aria-label="Progresso do dia"><div class="ringbig"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="trk" cx="42" cy="42" r="34"/><circle class="prg" cx="42" cy="42" r="34" stroke-dasharray="' + (circ * sum.pct / 100).toFixed(1) + ' ' + circ.toFixed(1) + '"/></svg><div class="pct">' + (sum.total ? sum.pct + '%' : '—') + '</div></div>' +
-      '<div class="grow"><h2>' + (sum.allDone ? 'Tudo em dia' : sum.total ? sum.done + ' de ' + sum.total + ' concluídos' : 'Dia livre') + '</h2><p class="small" style="margin-top:4px">' + esc(message(c, sum)) + '</p></div>' +
-      '<button class="level-line" data-a="tab" data-v="prog" aria-label="Nível ' + lv.level + ', ' + fmt(xp) + ' XP. Abrir jornada"><span class="badge">' + I('star') + 'Nv ' + lv.level + '</span><span class="grow">' + bar(lv.pct) + '</span><span class="small muted">' + fmt(xp) + ' XP</span><span class="badge">' + I('flame') + G.currentStreak(G.activityDays(s), today) + '</span></button></section>';
+    out += '<div class="tiles" style="margin-top:12px"><div class="ring-tile"><div class="ringbig"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="trk" cx="42" cy="42" r="34"/><circle class="prg" cx="42" cy="42" r="34" stroke-dasharray="' + (circ * sum.pct / 100).toFixed(1) + ' ' + circ.toFixed(1) + '"/></svg><span class="val">' + (sum.total ? sum.pct + '%' : '–') + '</span></div><h2>' + (sum.allDone ? 'Tudo em dia' : sum.total ? sum.done + ' de ' + sum.total + ' feitos' : 'Dia livre') + '</h2><p class="small">' + esc(message(c, sum)) + '</p></div><div><span class="small muted">Sequência</span><b>' + G.currentStreak(G.activityDays(s), today) + ' dias</b></div><button data-a="tab" data-v="prog" style="text-align:left"><span class="small muted">Nível ' + lv.level + ' · XP</span><b>' + fmt(xp) + '</b></button></div>';
 
     if (!s.goals.length && !s.tasks.length) {
       return out + '<div class="empty"><div>' + I('sprout') + '</div><h2>Comece com um passo pequeno</h2><p>Crie um hábito para acompanhar todos os dias ou uma tarefa para algo pontual.</p><div class="row-flex" style="justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn primary" data-a="hnew">' + I('repeat') + 'Criar hábito</button><button class="btn" data-a="tnew">' + I('clipboard') + 'Criar tarefa</button></div></div>';
@@ -90,6 +89,9 @@
     if (isToday && !sum.allDone) out += nextCard(c);
     if (sum.allDone) out += '<div class="card soft empty done" style="padding:20px"><div>' + I('check-circle') + '</div><h2>Dia concluído</h2><p>Nada pendente por hoje. Descansar também faz parte do progresso.</p></div>';
     out += '</div>';
+    if (sum.overdue.length) out += sectionH('alert', 'Atrasadas', sum.overdue.length) + '<div class="list">' + sum.overdue.map((it) => item(c, it, sel) + '<button class="btn sm" data-a="tmove" data-id="' + esc(it.id) + '">Mover para hoje</button>').join('') + '</div>';
+    const nx = isToday && !sum.allDone ? C.nextAction(s, today, D.pad(c.now.getHours()) + ':' + D.pad(c.now.getMinutes())) : null;
+    sum.pendingTasks = sum.pendingTasks.filter((i) => !nx || i.id !== nx.id);
     if (sum.pendingTasks.length) out += sectionH('clipboard', 'Tarefas', sum.pendingTasks.length) + '<div class="list">' + sum.pendingTasks.map((it) => item(c, it, sel)).join('') + '</div>';
     if (sum.pendingHabits.length) out += sectionH('repeat', 'Hábitos', sum.pendingHabits.length) + '<div class="list">' + sum.pendingHabits.map((it) => item(c, it, sel)).join('') + '</div>';
     if (sum.weekly.length) out += sectionH('calendar-check', 'Metas da semana', sum.weekly.filter((i) => i.done).length + '/' + sum.weekly.length) + '<div class="list">' + sum.weekly.map((it) => item(c, it, sel)).join('') + '</div>';
@@ -117,7 +119,7 @@
   function prog(c) {
     const { s, ui, today } = c, xp = G.totalXp(s.game), lv = G.levelInfo(xp), days = G.activityDays(s);
     const ach = G.achievements(s, today), got = ach.filter((a) => a.unlocked).length, best = Math.max(s.game.bestStreak || 0, G.longestStreak(days));
-    let out = head('Seu progresso, no seu ritmo', 'Jornada');
+    let out = head('Seu progresso, no seu ritmo', 'Jornada', gear());
     out += '<section class="hero" aria-label="Nível e XP"><div class="row-flex between"><span class="eyebrow">Nível ' + lv.level + '</span><span class="badge" style="background:rgba(255,255,255,.2);color:#fff">' + fmt(xp) + ' XP</span></div><h2 style="margin:8px 0 14px">' + esc(lv.title) + '</h2><div class="row-flex between small" style="margin-bottom:8px"><span>Próximo nível</span><b>' + fmt(lv.remaining) + ' XP restantes</b></div>' + bar(lv.pct) +
       '<div class="stats"><div><b>' + I('flame') + G.currentStreak(days, today) + '</b><span>sequência</span></div><div><b>' + I('trophy') + best + '</b><span>recorde</span></div><div><b>' + I('medal') + got + '/' + ach.length + '</b><span>conquistas</span></div></div></section>';
     out += '<div class="seg tabs" role="tablist" aria-label="Seções da jornada" style="margin:16px 0">' + [['miss', 'Missões', 'target'], ['conq', 'Conquistas', 'medal'], ['hist', 'Histórico', 'history'], ['evo', 'Evolução', 'trend']].map((x) => '<button role="tab" data-a="jtab" data-v="' + x[0] + '" aria-selected="' + (ui.jtab === x[0]) + '">' + I(x[2]) + '<span>' + x[1] + '</span></button>').join('') + '</div>';
@@ -147,7 +149,7 @@
   }
   function agenda(c) {
     const { s, ui, today } = c, wk = ui.awk, days = D.weekKeys(wk), mid = D.parse(days[3]);
-    let out = head(null, 'Agenda');
+    let out = head(null, 'Agenda', gear());
     out += '<div class="row-flex between" style="margin-bottom:8px"><button class="icon-btn bordered" data-a="awk" data-v="-7" aria-label="Semana anterior">' + I('chevron-left') + '</button><div style="text-align:center"><div style="font-weight:700">' + cap1(mid.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })) + '</div><button class="btn ghost sm" data-a="atoday">Ir para hoje</button></div><button class="icon-btn bordered" data-a="awk" data-v="7" aria-label="Próxima semana">' + I('chevron-right') + '</button></div>';
     out += '<div class="seg" role="group" aria-label="Modo de visualização" style="margin-bottom:12px"><button data-a="aview" data-v="dia" aria-pressed="' + (ui.aview === 'dia') + '">' + I('list') + 'Dia</button><button data-a="aview" data-v="semana" aria-pressed="' + (ui.aview === 'semana') + '">' + I('grid') + 'Semana</button></div>';
     if (ui.aview === 'dia') {
@@ -187,7 +189,7 @@
   }
   function dia(c) {
     const { s, ui } = c, tags = [...new Set(s.notes.flatMap((n) => n.tags))].sort();
-    return head(null, 'Diário') + '<div class="field" style="margin-bottom:6px"><label class="sr" for="q">Pesquisar notas</label><input id="q" type="search" placeholder="Pesquisar notas" value="' + esc(ui.q) + '" autocomplete="off"></div>' +
+    return head(null, 'Diário', gear()) + '<div class="field" style="margin-bottom:6px"><label class="sr" for="q">Pesquisar notas</label><input id="q" type="search" placeholder="Pesquisar notas" value="' + esc(ui.q) + '" autocomplete="off"></div>' +
       (tags.length ? '<div class="chips" role="group" aria-label="Filtrar por etiqueta"><button class="chip" data-a="tagf" data-v="" aria-pressed="' + !ui.tg + '">Todas</button>' + tags.map((t) => '<button class="chip" data-a="tagf" data-v="' + esc(t) + '" aria-pressed="' + (ui.tg === t) + '">' + I('tag') + esc(t) + '</button>').join('') + '</div>' : '') + '<div id="nl">' + noteList(c) + '</div>';
   }
 
@@ -196,6 +198,8 @@
     const { s, ui } = c, R = G.RULES, xp = G.totalXp(s.game), theme = s.prefs.theme, snap = MG.storage.hasSnapshot(MG.storage.browserAdapter());
     const themeBtn = (v, label, ic) => '<button data-a="theme" data-v="' + v + '" aria-pressed="' + (theme === v) + '">' + I(ic) + label + '</button>';
     let out = head(null, 'Ajustes');
+    const arq = c.s.goals.filter((x) => x.archived);
+    if (arq.length) out += '<section class="card"><h2>Hábitos arquivados</h2>' + arq.map((x) => '<div class="row-flex between"><span>' + esc(x.name) + '</span><button class="btn sm" data-a="unarchive" data-id="' + esc(x.id) + '">Restaurar</button></div>').join('') + '</section>';
     out += '<section class="card setting"><h2>Perfil</h2><div class="row-flex" style="margin:8px 0 14px"><div class="avatar" style="width:64px;height:64px;border-radius:20px' + (s.p.photo ? ';background-image:url(\'' + s.p.photo + '\')' : '') + '" aria-hidden="true">' + (s.p.photo ? '' : esc(((s.p.name || '?')[0]).toUpperCase())) + '</div><div class="stack" style="gap:8px"><button class="btn sm" data-a="photo">' + I('camera') + 'Trocar foto</button>' + (s.p.photo ? '<button class="btn sm ghost" data-a="photorm">Remover foto</button>' : '') + '</div></div><div class="field" style="margin-bottom:0"><label for="nm">Nome</label><input id="nm" value="' + esc(s.p.name) + '" maxlength="40" autocomplete="off" placeholder="Como devemos te chamar?"></div></section>';
     out += '<section class="card setting"><h2>Aparência</h2><p>O tema automático segue o modo escuro do aparelho.</p><div class="seg" role="group" aria-label="Tema">' + themeBtn('auto', 'Auto', 'moonsun') + themeBtn('light', 'Claro', 'sun') + themeBtn('dark', 'Escuro', 'moon') + '</div></section>';
     out += '<section class="card setting"><h2>Como funciona o XP</h2><p>Nível = ⌊√(XP ÷ 50)⌋ + 1. Você tem ' + fmt(xp) + ' XP.</p>' +
