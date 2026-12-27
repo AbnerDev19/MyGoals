@@ -24,3 +24,13 @@ test('v3 corrompido com v2 é marcado como dados antigos', () => {
   const v2 = JSON.stringify({ goals: [], e: {}, tasks: [], notes: [] });
   assert.equal(ST.load(ST.memoryAdapter({ 'mygoals-v2': v2, 'mygoals-v3': '{' })).status, 'stale');
 });
+test('hábito com início e fim só vale dentro do período', () => {
+  setToday('2026-12-27'); const s = freshState();
+  const h = addHabit(s);
+  Object.assign(h, { start: '2026-12-28', end: '2026-12-30' });
+  const on = (d) => C.dayItems(s, d, '2026-12-27').length;
+  assert.deepEqual([on('2026-12-27'), on('2026-12-28'), on('2026-12-30'), on('2026-12-31')], [0, 1, 1, 0]);
+  const r = A.createHabit(s, { name: 'x', type: 'check', start: '2026-12-10', end: '2026-12-01' });
+  assert.equal(r.ok, false);
+  assert.equal(S.normalize(JSON.parse(JSON.stringify(s))).state.goals[0].end, '2026-12-30');
+});

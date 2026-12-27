@@ -68,7 +68,7 @@
     targets.sort((a, b) => D.cmp(a.from, b.from));
     if (!targets.length) targets = [{ from: start, target }];
     else if (type !== 'check') { /* mantém histórico; o alvo atual é o último */ }
-    return { ...(D.isKey(r.archived) ? { archived: r.archived } : {}),  id: r.id, name, emoji: str(r.emoji, 8), color: COLOR_RE.test(r.color) ? r.color : COLORS[0], type, target: type === 'check' ? 1 : targets[targets.length - 1].target, unit: str(r.unit, 20), start, targets: type === 'check' ? [{ from: start, target: 1 }] : targets };
+    return { ...(D.isKey(r.end) ? { end: r.end } : {}), ...(D.isKey(r.archived) ? { archived: r.archived } : {}),  id: r.id, name, emoji: str(r.emoji, 8), color: COLOR_RE.test(r.color) ? r.color : COLORS[0], type, target: type === 'check' ? 1 : targets[targets.length - 1].target, unit: str(r.unit, 20), start, targets: type === 'check' ? [{ from: start, target: 1 }] : targets };
   }
   function buildTask(r) {
     const t = str(r.t, 200).trim();

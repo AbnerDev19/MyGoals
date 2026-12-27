@@ -57,7 +57,8 @@
         const cell = { key, col: c, row: r, level: 0, state: 'ok', tip: '' };
         if (key > todayKey) { cell.state = 'future'; }
         else if (goal) {
-          if (key < goal.start) { cell.state = 'before'; cell.tip = tipDate(key) + ' — antes do início do hábito'; }
+          if (goal.end && key > goal.end) { cell.state = 'before'; cell.tip = tipDate(key) + ' — depois do fim do hábito'; }
+          else if (key < goal.start) { cell.state = 'before'; cell.tip = tipDate(key) + ' — antes do início do hábito'; }
           else {
             cell.level = habitLevel(s, goal, key); avail++;
             const complete = H.dayStatus(s, goal, key) === 1; if (complete) done++;

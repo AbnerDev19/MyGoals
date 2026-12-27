@@ -35,12 +35,14 @@
     const t = goal.type === 'weekly' ? targetAt(goal, key) / 7 : targetAt(goal, key);
     return v >= t ? 1 : v > 0 ? 0.5 : 0;
   }
-  const isActiveOn = (goal, key) => goal.start <= key;
+  const isActiveOn = (goal, key) => goal.start <= key && (!goal.end || key <= goal.end);
   const step = (goal) => (goal.type === 'weekly' ? Math.max(1, Math.round(goal.target / 20)) : Math.max(1, Math.round(goal.target / 8)));
 
   /** Lista de períodos (dias ou semanas) desde o início até hoje: true = concluído. */
   function sequence(s, goal, todayKey) {
     const out = [];
+    if (goal.start > todayKey) return out;
+    if (goal.end && goal.end < todayKey) todayKey = goal.end;
     if (goal.type === 'weekly') for (let w = D.weekStartKey(goal.start); w <= todayKey; w = D.addKey(w, 7)) out.push(isComplete(s, goal, w));
     else for (const k of D.dayKeysBetween(goal.start, todayKey)) out.push(isComplete(s, goal, k));
     return out;
@@ -63,6 +65,8 @@
     if (!['check', 'daily', 'weekly'].includes(input.type)) return { ok: false, error: 'Escolha o tipo do hábito.' };
     const target = input.type === 'check' ? 1 : Math.round(+input.target);
     if (!Number.isFinite(target) || target < 1 || target > 1e7) return { ok: false, error: 'A meta deve ser um número a partir de 1.' };
+    if ((input.start && !D.isKey(input.start)) || (input.end && !D.isKey(input.end))) return { ok: false, error: 'Data inválida.' };
+    if (input.start && input.end && input.end < input.start) return { ok: false, error: 'O fim não pode ser antes do início.' };
     return { ok: true, name, target };
   }
 
@@ -71,7 +75,7 @@
     if (!v.ok) return v;
     if (s.goals.length >= MG.schema.LIMITS.goals) return { ok: false, error: 'Limite de hábitos atingido.' };
     const color = /^#[0-9a-fA-F]{6}$/.test(input.color) ? input.color : MG.schema.COLORS[0];
-    const goal = { id: uid('g'), name: v.name, emoji: String(input.emoji || '').trim().slice(0, 8), color, type: input.type, target: v.target, unit: String(input.unit || '').trim().slice(0, 20), start: todayKey, targets: [{ from: todayKey, target: v.target }] };
+    const goal = { id: uid('g'), name: v.name, emoji: String(input.emoji || '').trim().slice(0, 8), color, type: input.type, target: v.target, unit: String(input.unit || '').trim().slice(0, 20), start: input.start || todayKey, ...(input.end ? { end: input.end } : {}), targets: [{ from: input.start || todayKey, target: v.target }] };
     s.goals.push(goal);
     s.e[goal.id] = {};
     return { ok: true, goal };
@@ -81,9 +85,11 @@
   function update(s, id, patch, todayKey) {
     const goal = s.goals.find((x) => x.id === id);
     if (!goal) return { ok: false, error: 'Hábito não encontrado.' };
-    const v = validate({ name: patch.name == null ? goal.name : patch.name, type: goal.type, target: patch.target == null ? goal.target : patch.target });
+    const end = patch.end == null ? goal.end : patch.end;
+    const v = validate({ start: goal.start, end, name: patch.name == null ? goal.name : patch.name, type: goal.type, target: patch.target == null ? goal.target : patch.target });
     if (!v.ok) return v;
     goal.name = v.name;
+    if (end) goal.end = end; else delete goal.end;
     if (patch.emoji != null) goal.emoji = String(patch.emoji).trim().slice(0, 8);
     if (patch.unit != null) goal.unit = String(patch.unit).trim().slice(0, 20);
     if (/^#[0-9a-fA-F]{6}$/.test(patch.color)) goal.color = patch.color;
@@ -108,6 +114,7 @@
     if (!D.isKey(key)) return 'invalid';
     if (key > todayKey) return 'future';
     if (key < goal.start) return 'before_start';
+    if (goal.end && key > goal.end) return 'after_end';
     return null;
   }
   const setValue = (s, goal, key, v) => {
@@ -145,7 +152,7 @@
     return { ok: true, wasComplete, isComplete: now, stillComplete: wasComplete && now };
   }
 
-  const REASONS = { future: 'Não é possível registrar uma data futura.', before_start: 'Este hábito ainda não existia nessa data.', invalid: 'Ação inválida.' };
+  const REASONS = { future: 'Não é possível registrar uma data futura.', before_start: 'Este hábito ainda não existia nessa data.', invalid: 'Ação inválida.', after_end: 'Este hábito já tinha terminado nessa data.' };
 
   MG.habits = { targetAt, valueOn, weekTotal, periodTarget, periodValue, isComplete, ratio, dayStatus, isActiveOn, step, sequence, stats, validate, create, update, remove, toggle, adjust, setValue, REASONS };
   if (typeof module !== 'undefined') module.exports = MG.habits;

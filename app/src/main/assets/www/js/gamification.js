@@ -219,7 +219,7 @@
     const claims = Object.keys(s.game.missionClaims);
     const dailyClaims = claims.filter((k) => k.startsWith('d_')).length, weeklyClaims = claims.filter((k) => k.startsWith('w_')).length;
     const maxGoalStreak = Math.max(0, ...s.goals.map((gl) => H.stats(s, gl, todayKey).best));
-    const dailyGoals = s.goals.filter((gl) => gl.type !== 'weekly' && !gl.archived && gl.start <= todayKey);
+    const dailyGoals = s.goals.filter((gl) => gl.type !== 'weekly' && !gl.archived && H.isActiveOn(gl, todayKey));
     const perfect = dailyGoals.length > 0 && dailyGoals.every((gl) => H.isComplete(s, gl, todayKey));
     const balanced = (wins > 0 ? 1 : 0) + (tasks > 0 ? 1 : 0) + (notes > 0 ? 1 : 0);
     const streak = currentStreak(days, todayKey), lvl = levelOf(xp);

@@ -224,10 +224,10 @@
     hdet(el) { openOv({ k: 'det', id: el.dataset.id }); },
     menu() { openOv({ k: 'menu' }); },
     hnew() { openOv({ k: 'habit', id: null, draft: { name: '', emoji: '', color: MG.schema.COLORS[0], type: 'check', target: 1, unit: '' } }); },
-    hedit(el) { const gl = S.goals.find((x) => x.id === el.dataset.id); if (gl) { ui.ov = null; openOv({ k: 'habit', id: gl.id, draft: { name: gl.name, emoji: gl.emoji, color: gl.color, type: gl.type, target: gl.target, unit: gl.unit } }); } },
+    hedit(el) { const gl = S.goals.find((x) => x.id === el.dataset.id); if (gl) { ui.ov = null; openOv({ k: 'habit', id: gl.id, draft: { name: gl.name, emoji: gl.emoji, color: gl.color, type: gl.type, target: gl.target, unit: gl.unit, start: gl.start, end: gl.end || '' } }); } },
     col(el) { ui.ov.draft.color = el.dataset.v; el.parentNode.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); },
     hsave() {
-      const ov = ui.ov, d = { name: val('f-name'), emoji: val('f-emoji'), color: ov.draft.color, type: $('f-type').value, target: val('f-target') || 1, unit: val('f-unit') };
+      const ov = ui.ov, d = { name: val('f-name'), emoji: val('f-emoji'), color: ov.draft.color, type: $('f-type').value, target: val('f-target') || 1, unit: val('f-unit'), start: val('f-start'), end: val('f-end') };
       ov.draft = d;
       const r = ov.id ? A.updateHabit(S, ov.id, d) : A.createHabit(S, d);
       if (r.ok === false) { if ($('f-name')) $('f-name').setAttribute('aria-invalid', 'true'); showFormError(r.error); return; }
