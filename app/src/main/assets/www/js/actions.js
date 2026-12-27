@@ -57,7 +57,12 @@
     if (!String(note.t || '').trim() && !String(note.b || '').trim()) return { ok: false, empty: true };
     const clean = { id: note.id, t: String(note.t || '').slice(0, 200), b: String(note.b || '').slice(0, MG.schema.LIMITS.noteBody), c: Math.max(0, Math.min(7, +note.c || 0)), tags: [...new Set((note.tags || []).map((x) => String(x).trim().slice(0, 30)).filter(Boolean))].slice(0, 20), pin: !!note.pin, ts: D.now().getTime() };
     const i = s.notes.findIndex((x) => x.id === clean.id);
-    if (i >= 0) { s.notes[i] = clean; return {}; }
+    if (i >= 0) {
+      // Só abrir e fechar a nota não muda a data (ela conta para sequência, missões e ordem da lista).
+      const sig = (n) => JSON.stringify([n.t, n.b, n.c, n.tags, !!n.pin]);
+      if (sig(s.notes[i]) !== sig(clean)) s.notes[i] = clean;
+      return {};
+    }
     s.notes.push(clean);
     const r = G.onNoteCreate(s, clean, today);
     return { created: true, capped: r.capped };
