@@ -3,7 +3,7 @@
 (function (g) {
   'use strict';
   const MG = (g.MG = g.MG || {});
-  MG.VERSION = '3.0.0';
+  MG.VERSION = '3.0.1';
   const D = MG.dates, ST = MG.storage, A = MG.actions, B = MG.backup, G = MG.gamification, V = MG.views, SH = MG.sheets;
   const { esc } = MG.util;
   const I = MG.icons.icon;
@@ -199,7 +199,11 @@
   function saveNoteAndClose() {
     syncNote();
     const r = A.saveNote(S, ui.ov.note);
-    if (r.empty) { ui.ov = null; render(); return; }
+    if (r.empty) {
+      // Nota nova apagada por completo: remove o rascunho salvo automaticamente.
+      if (ui.ov.isNew && A.deleteNote(S, ui.ov.note.id).ok) persist();
+      ui.ov = null; render(); return;
+    }
     persist(); toast(A.describe(r)); ui.ov = null; render();
   }
 
@@ -332,7 +336,7 @@
       if (ui.tab !== 'hoje') { ui.tab = 'hoje'; render(); return 'tab'; }
       return 'exit';
     },
-    flush() { if (ui.ov && ui.ov.k === 'note') { syncNote(); } persist(); },
+    flush() { if (ui.ov && ui.ov.k === 'note') { syncNote(); A.saveNote(S, ui.ov.note); } persist(); },
     onResume() { checkDay(); },
     onNativeSave(ok) { toast(ok ? 'Backup salvo no arquivo escolhido.' : 'O backup não foi salvo.', ok ? 3000 : 4500); }
   };

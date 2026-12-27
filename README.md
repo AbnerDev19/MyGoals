@@ -13,7 +13,7 @@ app/src/main/assets/www/
 tests/            testes automatizados (node:test + jsdom)
 scripts/          verificações estáticas
 docs/             GAMIFICACAO.md · RELATORIO.md
-.github/workflows/build-apk.yml            testes → build → APK
+.github/workflows/main.yml                 testes → build → APK
 ```
 
 ## Como subir para o GitHub e gerar o APK
@@ -36,6 +36,8 @@ Ao terminar (verde), abra a execução e baixe o APK em **Artifacts** (`MyGoals-
 Se o job *Testes e verificações* ficar vermelho, o APK não é compilado: abra o log, o erro aparece com o nome do arquivo.
 
 Instalar: copie o APK para o celular e permita "instalar apps desconhecidos". **Para manter seus dados antigos, instale por cima do app já instalado** (mesmo pacote `com.abner.mygoals`); desinstalar apaga os dados.
+
+A assinatura usa `app/debug.keystore` (envie junto e mantenha o repositório privado). Se o app instalado foi gerado sem essa chave, o Android recusará a atualização: antes de desinstalar, exporte o backup em **Ajustes › Backup**, instale o novo e importe.
 
 ## Desenvolvimento
 ```bash
