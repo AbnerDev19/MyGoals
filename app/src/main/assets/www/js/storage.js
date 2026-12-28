@@ -34,7 +34,7 @@
 
   /**
    * Carrega o estado. Sempre devolve um estado utilizável e descreve o que aconteceu em `status`:
-   * 'fresh' | 'loaded' | 'migrated' | 'recovered' | 'unavailable'.
+   * 'fresh' | 'loaded' | 'migrated' | 'stale' | 'recovered' | 'unavailable'.
    */
   function load(adapter) {
     if (!adapter) return { state: S.emptyState(), status: 'unavailable', warnings: [], message: 'O armazenamento do aparelho não está disponível. Nada será salvo.' };
@@ -79,7 +79,7 @@
     if (!r.ok || !r.value) return null;
     try { const n = S.normalize(JSON.parse(r.value)); return n.ok ? n.state : null; } catch (e) { return null; }
   }
-  const hasSnapshot = (adapter) => !!(adapter && readSnapshot(adapter));
+  const hasSnapshot = (adapter) => !!adapter && !!readSnapshot(adapter);
 
   const ERROR_TEXT = {
     quota: 'Sem espaço de armazenamento. Exporte um backup e remova itens ou a foto de perfil.',

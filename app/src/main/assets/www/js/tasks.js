@@ -8,11 +8,11 @@
 
   function validate(input) {
     const t = String(input.t == null ? '' : input.t).trim();
-    if (!t) return { ok: false, error: 'Escreva o título da tarefa.' };
-    if (t.length > 200) return { ok: false, error: 'O título pode ter no máximo 200 caracteres.' };
-    if (!MG.dates.isKey(input.date)) return { ok: false, error: 'Escolha uma data válida.' };
+    if (!t) return { ok: false, error: 'Escreva o título da tarefa.', field: 'f-title' };
+    if (t.length > 200) return { ok: false, error: 'O título pode ter no máximo 200 caracteres.', field: 'f-title' };
+    if (!MG.dates.isKey(input.date)) return { ok: false, error: 'Escolha uma data válida.', field: 'f-date' };
     const time = input.time ? String(input.time) : '';
-    if (time && !TIME_RE.test(time)) return { ok: false, error: 'Horário inválido.' };
+    if (time && !TIME_RE.test(time)) return { ok: false, error: 'Horário inválido.', field: 'f-time' };
     return { ok: true, t, time };
   }
   function create(s, input) {

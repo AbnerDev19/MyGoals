@@ -151,4 +151,399 @@ test('tema: preferência é persistida e aplicada', () => {
   const a = boot(); a.tab('aju'); a.clickA('theme', '[data-v="dark"]');
   assert.equal(a.w.document.documentElement.getAttribute('data-theme'), 'dark');
   assert.equal(JSON.parse(a.w.localStorage.getItem('mygoals-v3')).prefs.theme, 'dark');
+  assert.equal(a.$('meta[name="theme-color"]').getAttribute('content'), '#111317');
+});
+test('JS-02: estado stale limpa hold e banner após sample/clear/restore/import e volta a salvar', () => {
+  const v2 = JSON.stringify({ goals: [], e: {}, tasks: [], notes: [] });
+  const a = boot({ 'mygoals-v2': v2, 'mygoals-v3': '{corrompido' });
+  assert.match(a.$('#app').textContent, /ANTIGOS/);
+  a.tab('aju'); a.clickA('sample'); a.clickA('yes');
+  assert.doesNotMatch(a.$('#app').textContent, /ANTIGOS/);
+  const afterSample = JSON.parse(a.w.localStorage.getItem('mygoals-v3'));
+  assert.ok(afterSample.goals.length > 0, 'sample persistiu no localStorage');
+  a.clickA('clear'); a.clickA('yes');
+  assert.equal(JSON.parse(a.w.localStorage.getItem('mygoals-v3')).goals.length, 0, 'clear persistiu');
+  a.clickA('restoresnap'); a.clickA('yes');
+  assert.ok(JSON.parse(a.w.localStorage.getItem('mygoals-v3')).goals.length > 0, 'restore persistiu');
+
+  // Import também limpa hold e banner stale
+  const src = boot(); src.clickA('menu'); src.clickA('hnew'); src.type('#f-name', 'Importado'); src.clickA('hsave');
+  const json = src.w.MG.backup.toJson(src.w.MG.storage.load(src.w.localStorage).state);
+  const b = boot({ 'mygoals-v2': v2, 'mygoals-v3': '{quebrado' });
+  b.tab('aju'); b.clickA('importopen'); b.type('#imp-text', json); b.clickA('impanalyze'); b.clickA('impapply');
+  assert.doesNotMatch(b.$('#app').textContent, /ANTIGOS/);
+  b.tab('hoje'); b.clickA('htog');
+  const saved = JSON.parse(b.w.localStorage.getItem('mygoals-v3'));
+  assert.ok(Object.keys(saved.e[saved.goals[0].id]).length > 0, 'edição após import em stale persistiu');
+});
+test('JS-05: excluir tarefa concluída ou nota preserva aviso de estorno de XP', () => {
+  const a = boot();
+  a.clickA('menu'); a.clickA('tnew'); a.type('#f-title', 'Paga XP'); a.clickA('tsave');
+  a.clickA('ttog');
+  a.clickA('tedit'); a.clickA('tdelask'); a.clickA('yes');
+  assert.match(a.$('#toast').textContent, /Tarefa excluída.*-\d+ XP/);
+  a.tab('dia'); a.clickA('nnew'); a.type('#nt', 'Nota XP'); a.clickA('nsave');
+  a.clickA('nopen'); a.clickA('ndelask'); a.clickA('yes');
+  assert.match(a.$('#toast').textContent, /Nota excluída.*-\d+ XP/);
+});
+test('JS-06: nameTimer é descarregado no flush() e cancelado no replaceState()', async () => {
+  const a = boot();
+  a.tab('aju');
+  const nm = a.$('#nm'); nm.value = 'Ana'; nm.dispatchEvent(new a.w.Event('input', { bubbles: true }));
+  a.w.MGApp.flush();
+  assert.equal(JSON.parse(a.w.localStorage.getItem('mygoals-v3')).p.name, 'Ana');
+
+  const src = boot(); src.tab('aju');
+  const snm = src.$('#nm'); snm.value = 'BackupNome'; snm.dispatchEvent(new src.w.Event('input', { bubbles: true }));
+  src.w.MGApp.flush();
+  const json = src.w.MG.backup.toJson(src.w.MG.storage.load(src.w.localStorage).state);
+
+  nm.value = 'StaleTyping'; nm.dispatchEvent(new a.w.Event('input', { bubbles: true }));
+  a.clickA('importopen'); a.type('#imp-text', json); a.clickA('impanalyze'); a.clickA('impapply');
+  await new Promise((r) => setTimeout(r, 460));
+  assert.equal(JSON.parse(a.w.localStorage.getItem('mygoals-v3')).p.name, 'BackupNome');
+});
+test('JS-11 UI: meta vazia/fracionária marca f-target (não f-name) e limpa aria-invalid ao corrigir', () => {
+  const a = boot();
+  a.clickA('menu'); a.clickA('hnew');
+  a.type('#f-name', 'Beber água');
+  a.type('#f-type', 'daily');
+  a.type('#f-target', '');
+  a.clickA('hsave');
+  assert.equal(a.$('#f-target').getAttribute('aria-invalid'), 'true');
+  assert.equal(a.$('#f-name').getAttribute('aria-invalid'), null);
+  a.type('#f-target', '1.5'); a.clickA('hsave');
+  assert.equal(a.$('#f-target').getAttribute('aria-invalid'), 'true');
+  a.type('#f-target', '8'); a.clickA('hsave');
+  assert.equal(a.$('.scrim'), null);
+  assert.equal(a.$('#toast').textContent, 'Hábito criado.');
+});
+test('JS-18, JS-19, JS-21, UI-29: foto em sample, toast unarchive, npin/ncol in-place e body.ov-open', () => {
+  const photo = 'data:image/png;base64,AAAA';
+  const init = { schemaVersion: 3, p: { name: '', photo }, goals: [], e: {}, tasks: [], notes: [], game: { ledger: [], unlocked: {}, missionClaims: {}, legacyActiveDays: {}, bestStreak: 0 }, prefs: { theme: 'auto' }, meta: { createdAt: 1, migratedFrom: null } };
+  const a = boot({ 'mygoals-v3': JSON.stringify(init) });
+  assert.equal(a.w.document.body.classList.contains('ov-open'), false);
+  a.tab('aju'); a.clickA('sample');
+  assert.equal(a.w.document.body.classList.contains('ov-open'), true);
+  a.clickA('yes');
+  assert.equal(a.w.document.body.classList.contains('ov-open'), false);
+  assert.equal(JSON.parse(a.w.localStorage.getItem('mygoals-v3')).p.photo, photo);
+
+  // Arquivar e restaurar hábito mostra toast
+  a.tab('hoje'); a.clickA('hdet'); a.clickA('hedit'); a.clickA('hdelask'); a.clickA('yes');
+  a.tab('aju'); a.clickA('unarchive');
+  assert.match(a.$('#toast').textContent, /Hábito restaurado/);
+
+  // Nota: npin e ncol atualizam in-place sem recriar input nem comer vírgula final
+  a.tab('dia'); a.clickA('nnew');
+  const nb = a.$('#nb'), ntg = a.$('#ntg');
+  a.type('#ntg', 'foco, ');
+  a.clickA('npin');
+  assert.equal(a.$('#nb'), nb);
+  assert.equal(a.$('#ntg').value, 'foco, ');
+  assert.equal(a.$('[data-a="npin"]').getAttribute('aria-pressed'), 'true');
+  a.clickA('ncol', '[data-v="2"]');
+  assert.equal(a.$('#nb'), nb);
+  assert.equal(a.$('[data-a="ncol"][data-v="2"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(a.$('.editor').style.getPropertyValue('--nc'), '#fbbc04');
+});
+test('UI-36 e confirm(): célula heatmap selecionável por clique/teclado e confirm sem role duplicado', () => {
+  const a = boot(); a.tab('aju'); a.clickA('sample');
+  const dlg = a.$('.sheet');
+  assert.equal(dlg.getAttribute('role'), 'alertdialog');
+  assert.equal((dlg.outerHTML.match(/\brole=/g) || []).length, 1);
+  a.clickA('yes'); a.tab('prog'); a.clickA('jtab', '[data-v="evo"]');
+  const cell = a.$('.gh-cells i[data-tip]');
+  assert.equal(cell.getAttribute('tabindex'), '0');
+  a.click(cell);
+  assert.ok(cell.classList.contains('sel'));
+  cell.dispatchEvent(new a.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  assert.equal(cell.classList.contains('sel'), false);
+});
+test('arrastar (swipe): troca abas, ignora borda/curto/vertical/overlay/scrollable/Text node, preview drag e suprime click', async () => {
+  const a = boot();
+  const touch = (type, target, x, y, touchesCount = 1) => {
+    const ev = new a.w.Event(type, { bubbles: true, cancelable: true });
+    const pt = { clientX: x, clientY: y };
+    ev.touches = type === 'touchend' ? [] : Array.from({ length: touchesCount }, () => pt);
+    ev.changedTouches = [pt];
+    target.dispatchEvent(ev);
+  };
+  const active = () => a.$('#nv [aria-current="page"]').dataset.v;
+  const target = () => a.$('#app .page');
+
+  // Swipe normal esquerda: hoje -> prog (com live preview em touchmove)
+  touch('touchstart', target(), 300, 200);
+  touch('touchmove', target(), 180, 202);
+  assert.match(target().style.transform, /translateX\(-/);
+  touch('touchend', target(), 160, 202);
+  assert.equal(active(), 'prog');
+  assert.ok(a.$('#app .page').classList.contains('in-right'));
+  assert.equal(a.$('#app .page').style.transform, '');
+
+  // Clique sintético logo após swipe deve ser suprimido
+  a.clickA('tab', '[data-v="dia"]');
+  assert.equal(active(), 'prog');
+  await new Promise((r) => setTimeout(r, 140));
+
+  // Swipe normal direita: prog -> hoje
+  touch('touchstart', target(), 150, 200);
+  touch('touchend', target(), 290, 204);
+  assert.equal(active(), 'hoje');
+  assert.ok(a.$('#app .page').classList.contains('in-left'));
+  await new Promise((r) => setTimeout(r, 140));
+
+  // Swipe na primeira aba para a direita não troca
+  touch('touchstart', target(), 150, 200);
+  touch('touchend', target(), 300, 200);
+  assert.equal(active(), 'hoje');
+
+  // Swipe curto ignorado
+  touch('touchstart', target(), 300, 200);
+  touch('touchend', target(), 250, 200);
+  assert.equal(active(), 'hoje');
+
+  // Swipe na zona de borda (< 24px ou > innerWidth - 24) ignorado
+  touch('touchstart', target(), 10, 200);
+  touch('touchend', target(), 200, 200);
+  assert.equal(active(), 'hoje');
+  touch('touchstart', target(), a.w.innerWidth - 10, 200);
+  touch('touchend', target(), a.w.innerWidth - 200, 200);
+  assert.equal(active(), 'hoje');
+
+  // Scroll vertical cancela swipe mesmo se touchend derivar para o lado
+  touch('touchstart', target(), 300, 200);
+  touch('touchmove', target(), 295, 240);
+  touch('touchend', target(), 120, 240);
+  assert.equal(active(), 'hoje');
+
+  // touchend com overlay aberto durante o gesto não troca aba
+  touch('touchstart', target(), 300, 200);
+  a.clickA('menu');
+  touch('touchend', target(), 120, 200);
+  assert.equal(active(), 'hoje');
+  a.w.MGApp.handleBack();
+
+  // touchstart em Text node não lança erro e funciona
+  const h1Text = a.$('#app h1').firstChild;
+  touch('touchstart', h1Text, 300, 200);
+  touch('touchend', h1Text, 140, 200);
+  assert.equal(active(), 'prog');
+  assert.deepEqual(a.errors, []);
+  await new Promise((r) => setTimeout(r, 140));
+
+  // Swipe ignorado dentro de input
+  a.tab('dia');
+  touch('touchstart', a.$('#q'), 150, 200);
+  touch('touchend', a.$('#q'), 320, 200);
+  assert.equal(active(), 'dia');
+
+  // Swipe na última aba (dia) para a esquerda não troca
+  touch('touchstart', target(), 300, 200);
+  touch('touchend', target(), 100, 200);
+  assert.equal(active(), 'dia');
+
+  // Voltar de Ajustes anima com in-left
+  a.tab('aju');
+  assert.equal(a.w.MGApp.handleBack(), 'tab');
+  assert.ok(a.$('#app .page').classList.contains('in-left'));
+  assert.equal(active(), 'hoje');
+
+  // Swipe dentro de container com rolagem horizontal (.gh-scroll overflowing) e [data-no-swipe] é ignorado
+  const scroller = a.w.document.createElement('div');
+  scroller.className = 'gh-scroll';
+  scroller.style.overflowX = 'auto';
+  Object.defineProperty(scroller, 'scrollWidth', { value: 600 });
+  Object.defineProperty(scroller, 'clientWidth', { value: 300 });
+  a.$('#app .page').appendChild(scroller);
+  touch('touchstart', scroller, 300, 200);
+  touch('touchend', scroller, 100, 200);
+  assert.equal(active(), 'hoje');
+
+  const noSwipe = a.w.document.createElement('div');
+  noSwipe.setAttribute('data-no-swipe', '');
+  a.$('#app .page').appendChild(noSwipe);
+  touch('touchstart', noSwipe, 300, 200);
+  touch('touchend', noSwipe, 100, 200);
+  assert.equal(active(), 'hoje');
+
+  // touchcancel limpa preview transform
+  touch('touchstart', target(), 300, 200);
+  touch('touchmove', target(), 180, 200);
+  assert.match(target().style.transform, /translateX\(-/);
+  touch('touchcancel', target(), 180, 200);
+  assert.equal(target().style.transform, '');
+
+  // Tocar na aba já ativa não reinicia animação
+  a.$('#app .page').classList.remove('in-left', 'in-right');
+  a.tab('hoje');
+  assert.equal(a.$('#app .page').classList.contains('in-left'), false);
+  assert.equal(a.$('#app .page').classList.contains('in-right'), false);
+});
+test('JS-22 e JS-07: doneOpen acompanha toggle em details[data-fold="done"] e checkDay preserva rascunho de nota', () => {
+  const a = boot();
+  a.clickA('menu'); a.clickA('hnew'); a.type('#f-name', 'Teste'); a.clickA('hsave');
+  a.clickA('htog');
+  const fold = a.$('details[data-fold="done"]');
+  assert.ok(fold, 'details[data-fold="done"] deve existir');
+  fold.open = true;
+  fold.dispatchEvent(new a.w.Event('toggle'));
+  a.clickA('htog'); a.clickA('htog');
+  assert.equal(a.$('details[data-fold="done"]').open, true);
+  // JS-07: virada de dia não apaga texto digitado no editor de nota
+  a.tab('dia'); a.clickA('nnew');
+  const nb = a.$('#nb'); nb.value = 'Rascunho da meia-noite';
+  const origNow = a.w.MG.dates.now;
+  const tom = new Date(origNow().getTime() + 86400000);
+  a.w.MG.dates.setClock(() => tom);
+  a.w.MGApp.onResume();
+  assert.equal(a.$('#nb'), nb);
+  assert.equal(a.$('#nb').value, 'Rascunho da meia-noite');
+  assert.deepEqual(a.errors, []);
+});
+test('r2: exportFile/copyBackup persistem nome pendente, html.ov-open, ncol .tinted e unarchive toast com XP', () => {
+  const a = boot();
+  // exportFile persiste flushName() antes do timer de 400ms
+  let savedJson = '';
+  a.w.AndroidBridge = { saveFile(name, json) { savedJson = json; } };
+  a.tab('aju');
+  const nm = a.$('#nm');
+  nm.value = 'NomeExportado'; nm.dispatchEvent(new a.w.Event('input', { bubbles: true }));
+  a.clickA('export');
+  assert.equal(JSON.parse(savedJson).data.p.name, 'NomeExportado');
+  assert.equal(JSON.parse(a.w.localStorage.getItem('mygoals-v3')).p.name, 'NomeExportado');
+
+  // copyBackup persiste flushName() antes do timer de 400ms
+  a.w.document.execCommand = () => true;
+  nm.value = 'NomeCopiado'; nm.dispatchEvent(new a.w.Event('input', { bubbles: true }));
+  a.clickA('copy');
+  assert.equal(JSON.parse(a.w.localStorage.getItem('mygoals-v3')).p.name, 'NomeCopiado');
+
+  // html.ov-open sincroniza junto com body.ov-open
+  a.clickA('importopen');
+  assert.equal(a.w.document.documentElement.classList.contains('ov-open'), true);
+  assert.equal(a.w.document.body.classList.contains('ov-open'), true);
+  a.clickA('close');
+  assert.equal(a.w.document.documentElement.classList.contains('ov-open'), false);
+  assert.equal(a.w.document.body.classList.contains('ov-open'), false);
+
+  // ncol alterna .tinted e remove --nc em "Sem cor"
+  a.tab('dia'); a.clickA('nnew');
+  const ed = a.$('.editor');
+  assert.equal(ed.classList.contains('tinted'), false);
+  a.clickA('ncol', '[data-v="3"]');
+  assert.equal(ed.classList.contains('tinted'), true);
+  assert.equal(ed.style.getPropertyValue('--nc'), '#fff475');
+  a.clickA('ncol', '[data-v="0"]');
+  assert.equal(ed.classList.contains('tinted'), false);
+  assert.equal(ed.style.getPropertyValue('--nc'), '');
+  a.clickA('nsave');
+
+  // unarchive via botão em Ajustes mostra XP e conquista no toast
+  a.w.MG.dates.setClock(() => new Date('2026-01-01T12:00:00'));
+  a.tab('hoje'); a.clickA('menu'); a.clickA('hnew'); a.type('#f-name', 'Meta XP'); a.clickA('hsave');
+  const st = JSON.parse(a.w.localStorage.getItem('mygoals-v3'));
+  const gid = st.goals[0].id;
+  for (let i = 0; i < 10; i++) st.e[gid][a.w.MG.dates.addKey('2026-01-01', i)] = 1;
+  st.goals[0].archived = '2026-01-02';
+  const b = boot({ 'mygoals-v3': JSON.stringify(st) });
+  b.w.MG.dates.setClock(() => new Date('2026-01-12T12:00:00'));
+  b.tab('aju'); b.clickA('unarchive');
+  assert.match(b.$('#toast').textContent, /Hábito restaurado · \+\d+ XP/);
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+});
+test('r2: hdelask/tdelask preservam rascunho ao cancelar, tsave marca aria-invalid em f-date/f-time e arrastar reseta transform', () => {
+  const a = boot();
+  // hdelask preserva edição ao cancelar
+  a.clickA('menu'); a.clickA('hnew'); a.type('#f-name', 'OriginalHabit'); a.clickA('hsave');
+  a.clickA('hdet'); a.clickA('hedit');
+  a.type('#f-name', 'EditedDraftHabit');
+  a.clickA('hdelask');
+  a.clickA('close');
+  assert.equal(a.$('#f-name').value, 'EditedDraftHabit');
+  a.clickA('close');
+
+  // tdelask preserva edição ao cancelar
+  a.clickA('menu'); a.clickA('tnew'); a.type('#f-title', 'OriginalTask'); a.clickA('tsave');
+  a.tab('agenda');
+  a.clickA('tedit');
+  a.type('#f-title', 'EditedDraftTask');
+  a.clickA('tdelask');
+  a.clickA('close');
+  assert.equal(a.$('#f-title').value, 'EditedDraftTask');
+
+  // tsave marca f-date e f-time com aria-invalid
+  a.type('#f-date', '');
+  a.clickA('tsave');
+  assert.equal(a.$('#f-date').getAttribute('aria-invalid'), 'true');
+  assert.equal(a.$('#f-title').getAttribute('aria-invalid'), null);
+  a.type('#f-date', '2026-12-28');
+  const timeEl = a.$('#f-time');
+  Object.defineProperty(timeEl, 'value', { get: () => '25:99', configurable: true });
+  a.clickA('tsave');
+  assert.equal(a.$('#f-time').getAttribute('aria-invalid'), 'true');
+  assert.equal(a.$('#f-date').getAttribute('aria-invalid'), null);
+  a.clickA('close');
+
+  // arrastar: resetSwipe() limpa translateX em edge/input/#nv, exclui #nv e .fab, ease-back em cancel
+  a.tab('hoje');
+  const touch = (type, target, x, y) => {
+    const ev = new a.w.Event(type, { bubbles: true, cancelable: true });
+    const pt = { clientX: x, clientY: y };
+    ev.touches = type === 'touchend' ? [] : [pt];
+    ev.changedTouches = [pt];
+    target.dispatchEvent(ev);
+  };
+  const page = () => a.$('#app .page');
+  const active = () => a.$('#nv [aria-current="page"]').dataset.v;
+
+  // Stuck transform limpo por touchstart na borda
+  touch('touchstart', page(), 300, 200);
+  touch('touchmove', page(), 200, 200);
+  assert.match(page().style.transform, /translateX\(-/);
+  touch('touchstart', page(), 0, 200);
+  assert.equal(page().style.transform, '');
+
+  // Stuck transform limpo por touchstart em <input>
+  const tmpInput = a.w.document.createElement('input');
+  page().appendChild(tmpInput);
+  touch('touchstart', page(), 300, 200);
+  touch('touchmove', page(), 200, 200);
+  assert.match(page().style.transform, /translateX\(-/);
+  touch('touchstart', tmpInput, 200, 200);
+  assert.equal(page().style.transform, '');
+  tmpInput.remove();
+
+  // Stuck transform limpo por touchstart em #nv
+  touch('touchstart', page(), 300, 200);
+  touch('touchmove', page(), 200, 200);
+  assert.match(page().style.transform, /translateX\(-/);
+  touch('touchstart', a.$('#nv button'), 200, 200);
+  assert.equal(page().style.transform, '');
+
+  // Arrastar sobre #nv ou .fab não inicia swipe nem troca de aba
+  touch('touchstart', a.$('#nv button'), 300, 200);
+  touch('touchmove', a.$('#nv button'), 100, 200);
+  touch('touchend', a.$('#nv button'), 100, 200);
+  assert.equal(active(), 'hoje');
+  assert.equal(page().style.transform, '');
+
+  const fab = a.$('.fab');
+  touch('touchstart', fab, 300, 200);
+  touch('touchmove', fab, 100, 200);
+  touch('touchend', fab, 100, 200);
+  assert.equal(active(), 'hoje');
+  assert.equal(page().style.transform, '');
+
+  // Arrastar curto aplica ease-back transition e limpa transform
+  touch('touchstart', page(), 300, 200);
+  touch('touchmove', page(), 250, 200);
+  assert.match(page().style.transform, /translateX\(-/);
+  touch('touchend', page(), 250, 200);
+  assert.equal(page().style.transform, '');
+  assert.match(page().style.transition, /transform/);
+  page().dispatchEvent(new a.w.Event('transitionend'));
+  assert.equal(page().style.transition, '');
+  assert.deepEqual(a.errors, []);
 });

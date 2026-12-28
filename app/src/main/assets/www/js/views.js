@@ -11,10 +11,6 @@
   const NOTE_COLORS = ['', '#f28b82', '#fbbc04', '#fff475', '#ccff90', '#a7ffeb', '#aecbfa', '#d7aefb'];
   const NOTE_COLOR_NAMES = ['Sem cor', 'Vermelho', 'Laranja', 'Amarelo', 'Verde', 'Turquesa', 'Azul', 'Roxo'];
 
-  const ring = (ratio) => {
-    const c = 2 * Math.PI * 15;
-    return '<svg class="ringsvg" viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"/>' + (ratio > 0 ? '<circle class="prg" cx="18" cy="18" r="15" stroke-dasharray="' + (c * Math.min(1, ratio)).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 18 18)"/>' : '') + '</svg>';
-  };
   const bar = (pct, cls) => '<div class="bar ' + (cls || '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>';
   const head = (eyebrow, title, right) => '<header class="page-head"><div>' + (eyebrow ? '<div class="eyebrow">' + eyebrow + '</div>' : '') + '<h1>' + title + '</h1></div>' + (right || '') + '</header>';
   const sectionH = (icon, title, count) => '<div class="section-h"><h2>' + (icon ? I(icon) : '') + title + '</h2>' + (count != null ? '<span class="count">' + count + '</span>' : '') + '</div>';
@@ -37,7 +33,7 @@
     return '<div class="item habit' + (it.done ? ' done' : '') + '" style="--c:' + gl.color + '">' +
       '<button class="check' + (it.done ? ' done' : '') + '" data-a="htog" data-id="' + esc(gl.id) + '" data-d="' + key + '" aria-pressed="' + it.done + '" aria-label="' + esc(label) + '"' + (future ? ' disabled' : '') + '>' + '<span class="glyph">' + (it.done ? I('check') : esc(gl.emoji || gl.name.charAt(0).toUpperCase())) + '</span>' + '</button>' +
       '<button class="main" data-a="hdet" data-id="' + esc(gl.id) + '"><span class="title">' + esc(gl.name) + '</span>' +
-      '<span class="meta"><span>' + I('repeat') + freq + '</span><span>' + prog + '</span>' + streak + (future ? '<span>Data futura</span>' : '') + '</span><span class="week" aria-hidden="true">' + Array.from({ length: 14 }, (_, i) => { const k = D.addKey(key, i - 13); return '<i class="' + (k < gl.start ? 'off' : H.dayStatus(c.s, gl, k) === 1 ? 'on' : H.valueOn(c.s, gl, k) ? 'half' : '') + '"></i>'; }).join('') + '</span></button>' + steppers + '</div>';
+      '<span class="meta"><span>' + I('repeat') + freq + '</span><span>' + prog + '</span>' + streak + (future ? '<span>Data futura</span>' : '') + '</span><span class="week" aria-hidden="true">' + Array.from({ length: 14 }, (_, i) => { const k = D.addKey(key, i - 13); return '<i class="' + (k < gl.start || k > c.today ? 'off' : H.dayStatus(c.s, gl, k) === 1 ? 'on' : H.valueOn(c.s, gl, k) ? 'half' : '') + '"></i>'; }).join('') + '</span></button>' + steppers + '</div>';
   }
   function taskItem(c, it, key) {
     const t = it.task, overdue = it.state === 'overdue';
@@ -59,8 +55,8 @@
     return h < 12 ? 'Comece pelo que for mais simples.' : 'Ainda dá tempo de fazer algo pequeno hoje.';
   }
   const NEXT_LABEL = { upcoming: 'Próxima tarefa', priority: 'Prioridade alta', late: 'Atrasada hoje', task: 'Tarefa pendente', habit: 'Hábito pendente' };
-  function nextCard(c) {
-    const n = C.nextAction(c.s, c.today, D.pad(c.now.getHours()) + ':' + D.pad(c.now.getMinutes()));
+  function nextCard(c, n) {
+    if (n === undefined) n = C.nextAction(c.s, c.today, D.pad(c.now.getHours()) + ':' + D.pad(c.now.getMinutes()));
     if (!n) return '';
     const isTask = n.kind === 'task';
     const btn = isTask ? '<button class="btn primary block" data-a="ttog" data-id="' + esc(n.id) + '">' + I('check') + 'Concluir</button>'
@@ -73,38 +69,39 @@
     const live = c.s.goals.filter((g) => H.isActiveOn(g, c.today) && !g.archived);
     const row = (g, text, pct) => '<button class="insight" data-a="hdet" data-id="' + esc(g.id) + '" style="--c:' + g.color + '"><span class="between row-flex"><b>' + esc(g.name) + '</b><span class="small muted">' + text + '</span></span>' + (pct == null ? '' : '<span class="track"><i style="width:' + pct + '%"></i></span>') + '</button>';
     const ending = live.filter((g) => g.end).sort((a, b) => D.cmp(a.end, b.end)).slice(0, 4).map((g) => { const left = D.diffKeys(c.today, g.end), total = D.diffKeys(g.start, g.end) + 1; return row(g, left ? (left === 1 ? 'falta 1 dia' : 'faltam ' + left + ' dias') : 'último dia', Math.round(100 * (total - left) / total)); }).join('');
-    const old = live.map((g) => [g, D.diffKeys(g.start, c.today) + 1]).filter((x) => x[1] >= 7).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => row(x[0], 'há ' + x[1] + ' dias · ' + H.sequence(c.s, x[0], c.today).filter(Boolean).length + (x[0].type === 'weekly' ? ' semanas' : ' dias') + ' cumpridos')).join('');
-    return (ending ? sectionH('calendar', 'Reta final', '') + ending : '') + (old ? sectionH('flame', 'Há mais tempo com você', '') + old : '');
+    const old = live.map((g) => [g, D.diffKeys(g.start, c.today) + 1]).filter((x) => x[1] >= 7).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => { const cnt = H.sequence(c.s, x[0], c.today).filter(Boolean).length; const unit = x[0].type === 'weekly' ? (cnt === 1 ? 'semana cumprida' : 'semanas cumpridas') : (cnt === 1 ? 'dia cumprido' : 'dias cumpridos'); return row(x[0], 'há ' + x[1] + ' dias · ' + cnt + ' ' + unit); }).join('');
+    return (ending ? sectionH('calendar', 'Reta final', null) + ending : '') + (old ? sectionH('flame', 'Há mais tempo com você', null) + old : '');
   }
 
   /* ---------- HOJE ---------- */
   function hoje(c) {
     const { s, ui, today } = c, sel = ui.sel, isToday = sel === today;
     const sum = C.summary(s, sel, today), xp = G.totalXp(s.game), lv = G.levelInfo(xp);
+    const curStreak = G.currentStreak(G.activityDays(s), today);
     const h = c.now.getHours(), greet = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite', nm = nameOf(s);
     const avatar = '<button class="avatar" data-a="tab" data-v="aju" aria-label="Abrir ajustes e perfil"' + (s.p.photo ? ' style="background-image:url(\'' + s.p.photo + '\')"' : '') + '>' + (s.p.photo ? '' : esc((nm || '?')[0].toUpperCase())) + '</button>';
     const mon = D.weekKeys(sel);
     const circ = 2 * Math.PI * 34;
-    let out = head(esc(cap1(labelDate(sel))), isToday ? esc(greet + (nm ? ', ' + nm : '')) : esc(D.WEEKDAYS_LONG[D.parse(sel).getDay()].replace(/^./, (x) => x.toUpperCase())), avatar);
+    let out = head(esc(cap1(labelDate(sel))), isToday ? esc(greet + (nm ? ', ' + nm : '')) : esc(cap1(D.WEEKDAYS_LONG[D.parse(sel).getDay()])), avatar);
     out += '<div class="weeknav"><button class="icon-btn" data-a="selwk" data-v="-7" aria-label="Semana anterior">' + I('chevron-left') + '</button>' + (isToday ? '<span class="small muted">Esta semana</span>' : '<button class="btn ghost sm" data-a="seltoday">Voltar para hoje</button>') + '<button class="icon-btn" data-a="selwk" data-v="7" aria-label="Próxima semana">' + I('chevron-right') + '</button></div>';
     out += '<div class="weekstrip" role="group" aria-label="Dias da semana">' + mon.map((k, i) => '<button data-a="sel" data-d="' + k + '" aria-pressed="' + (k === sel) + '"' + (k === today ? ' class="is-today" aria-label="Hoje, ' + esc(labelDate(k)) + '"' : ' aria-label="' + esc(labelDate(k)) + '"') + '><small>' + D.WEEKDAYS_SHORT[i] + '</small><b>' + D.parse(k).getDate() + '</b></button>').join('') + '</div>';
-    out += '<div class="tiles" style="margin-top:12px"><div class="ring-tile"><div class="ringbig"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="trk" cx="42" cy="42" r="34"/><circle class="prg" cx="42" cy="42" r="34" stroke-dasharray="' + (circ * sum.pct / 100).toFixed(1) + ' ' + circ.toFixed(1) + '"/></svg><span class="val">' + (sum.total ? sum.pct + '%' : '–') + '</span></div><h2>' + (sum.allDone ? 'Tudo em dia' : sum.total ? sum.done + ' de ' + sum.total + ' feitos' : 'Dia livre') + '</h2><p class="small">' + esc(message(c, sum)) + '</p></div><div><span class="small muted">Sequência</span><b>' + G.currentStreak(G.activityDays(s), today) + ' dias</b></div><button data-a="tab" data-v="prog" style="text-align:left"><span class="small muted">Nível ' + lv.level + ' · XP</span><b>' + fmt(xp) + '</b></button></div>';
+    out += '<div class="tiles" style="margin-top:12px"><div class="ring-tile' + (sum.allDone ? ' complete' : '') + '"><div class="ringbig"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="trk" cx="42" cy="42" r="34"/>' + (sum.pct > 0 ? '<circle class="prg" cx="42" cy="42" r="34" stroke-dasharray="' + (circ * sum.pct / 100).toFixed(1) + ' ' + circ.toFixed(1) + '"/>' : '') + '</svg><span class="val">' + (sum.total ? sum.pct + '%' : '–') + '</span></div><h2>' + (sum.allDone ? 'Tudo em dia' : sum.total ? sum.done + ' de ' + sum.total + ' feitos' : 'Dia livre') + '</h2><p class="small">' + esc(message(c, sum)) + '</p></div><div><span class="small muted">Sequência</span><b>' + curStreak + (curStreak === 1 ? ' dia' : ' dias') + '</b></div><button data-a="tab" data-v="prog"><span class="tile-head"><span class="small muted">Nível ' + lv.level + ' · XP</span>' + I('chevron-right') + '</span><b>' + fmt(xp) + '</b></button></div>';
 
     if (!s.goals.length && !s.tasks.length) {
-      return out + '<div class="empty"><div>' + I('sprout') + '</div><h2>Comece com um passo pequeno</h2><p>Crie um hábito para acompanhar todos os dias ou uma tarefa para algo pontual.</p><div class="row-flex" style="justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn primary" data-a="hnew">' + I('repeat') + 'Criar hábito</button><button class="btn" data-a="tnew">' + I('clipboard') + 'Criar tarefa</button></div></div>';
+      return out + '<div class="empty"><div>' + I('sprout') + '</div><h2>Comece com um passo pequeno</h2><p>Crie um hábito para acompanhar todos os dias ou uma tarefa para algo pontual.</p><div class="empty-actions"><button class="btn primary" data-a="hnew">' + I('repeat') + 'Criar hábito</button><button class="btn" data-a="tnew">' + I('clipboard') + 'Criar tarefa</button></div></div>';
     }
+    const nx = isToday && !sum.allDone ? C.nextAction(s, today, D.pad(c.now.getHours()) + ':' + D.pad(c.now.getMinutes())) : null;
     out += '<div style="margin-top:12px" class="stack">';
-    if (isToday && !sum.allDone) out += nextCard(c);
+    if (nx) out += nextCard(c, nx);
     if (sum.allDone) out += '<div class="card soft empty done" style="padding:20px"><div>' + I('check-circle') + '</div><h2>Dia concluído</h2><p>Nada pendente por hoje. Descansar também faz parte do progresso.</p></div>';
     out += '</div>';
-    if (sum.overdue.length) out += sectionH('alert', 'Atrasadas', sum.overdue.length) + '<div class="list">' + sum.overdue.map((it) => item(c, it, sel) + '<button class="btn sm" data-a="tmove" data-id="' + esc(it.id) + '">Mover para hoje</button>').join('') + '</div>';
-    const nx = isToday && !sum.allDone ? C.nextAction(s, today, D.pad(c.now.getHours()) + ':' + D.pad(c.now.getMinutes())) : null;
+    if (sum.overdue.length) out += sectionH('alert', 'Atrasadas', sum.overdue.length) + '<div class="list">' + sum.overdue.map((it) => '<div class="overdue-row">' + item(c, it, sel) + '<button class="btn sm" data-a="tmove" data-id="' + esc(it.id) + '">Mover para hoje</button></div>').join('') + '</div>';
     sum.pendingTasks = sum.pendingTasks.filter((i) => !nx || i.id !== nx.id);
     if (sum.pendingTasks.length) out += sectionH('clipboard', 'Tarefas', sum.pendingTasks.length) + '<div class="list">' + sum.pendingTasks.map((it) => item(c, it, sel)).join('') + '</div>';
     if (sum.pendingHabits.length) out += sectionH('repeat', 'Hábitos', sum.pendingHabits.length) + '<div class="list">' + sum.pendingHabits.map((it) => item(c, it, sel)).join('') + '</div>';
     if (sum.weekly.length) out += sectionH('calendar-check', 'Metas da semana', sum.weekly.filter((i) => i.done).length + '/' + sum.weekly.length) + '<div class="list">' + sum.weekly.map((it) => item(c, it, sel)).join('') + '</div>';
     if (isToday) out += insights(c);
-    if (sum.doneItems.length) out += '<details class="fold" style="margin-top:20px"><summary><span>Concluídos (' + sum.doneItems.length + ')</span>' + I('chevron-down') + '</summary><div class="list">' + sum.doneItems.map((it) => item(c, it, sel)).join('') + '</div></details>';
+    if (sum.doneItems.length) out += '<details class="fold" data-fold="done"' + (c.doneOpen ? ' open' : '') + ' style="margin-top:20px"><summary><span>Concluídos (' + sum.doneItems.length + ')</span>' + I('chevron-down') + '</summary><div class="list">' + sum.doneItems.map((it) => item(c, it, sel)).join('') + '</div></details>';
     return out;
   }
 
@@ -129,7 +126,7 @@
     const { s, ui, today } = c, xp = G.totalXp(s.game), lv = G.levelInfo(xp), days = G.activityDays(s);
     const ach = G.achievements(s, today), got = ach.filter((a) => a.unlocked).length, best = Math.max(s.game.bestStreak || 0, G.longestStreak(days));
     let out = head('Seu progresso, no seu ritmo', 'Jornada', gear());
-    out += '<section class="hero" aria-label="Nível e XP"><div class="row-flex between"><span class="eyebrow">Nível ' + lv.level + '</span><span class="badge" style="background:rgba(255,255,255,.2);color:#fff">' + fmt(xp) + ' XP</span></div><h2 style="margin:8px 0 14px">' + esc(lv.title) + '</h2><div class="row-flex between small" style="margin-bottom:8px"><span>Próximo nível</span><b>' + fmt(lv.remaining) + ' XP restantes</b></div>' + bar(lv.pct) +
+    out += '<section class="hero" aria-label="Nível e XP"><div class="row-flex between"><span class="eyebrow">Nível ' + lv.level + '</span><span class="badge hero-xp">' + fmt(xp) + ' XP</span></div><h2 style="margin:8px 0 14px">' + esc(lv.title) + '</h2><div class="row-flex between small" style="margin-bottom:8px"><span>Próximo nível</span><b>' + fmt(lv.remaining) + ' XP restantes</b></div>' + bar(lv.pct) +
       '<div class="stats"><div><b>' + I('flame') + G.currentStreak(days, today) + '</b><span>sequência</span></div><div><b>' + I('trophy') + best + '</b><span>recorde</span></div><div><b>' + I('medal') + got + '/' + ach.length + '</b><span>conquistas</span></div></div></section>';
     out += '<div class="seg tabs" role="tablist" aria-label="Seções da jornada" style="margin:16px 0">' + [['miss', 'Missões', 'target'], ['conq', 'Conquistas', 'medal'], ['hist', 'Histórico', 'history'], ['evo', 'Evolução', 'trend']].map((x) => '<button role="tab" data-a="jtab" data-v="' + x[0] + '" aria-selected="' + (ui.jtab === x[0]) + '">' + I(x[2]) + '<span>' + x[1] + '</span></button>').join('') + '</div>';
     if (ui.jtab === 'miss') {
@@ -147,7 +144,11 @@
     } else {
       out += '<div class="seg" style="margin-bottom:12px" role="group" aria-label="Período do mapa">' + [['12m', '12 meses'], ['6m', '6 meses'], ['3m', '3 meses']].map((x) => '<button data-a="rg" data-v="' + x[0] + '" aria-pressed="' + (ui.rg === x[0]) + '">' + x[1] + '</button>').join('') + '</div>';
       out += '<article class="card" style="margin-bottom:10px"><h3 style="margin-bottom:10px">Visão geral</h3>' + heat(c, null, ui.rg) + '</article>';
-      out += s.goals.length ? '<div class="list">' + s.goals.map((gl) => { const st = H.stats(s, gl, today); return '<article class="card"><div class="row-flex between"><button class="grow link-title" data-a="hdet" data-id="' + esc(gl.id) + '" aria-label="Abrir detalhes de ' + esc(gl.name) + '"><h3>' + (gl.emoji ? esc(gl.emoji) + ' ' : '') + esc(gl.name) + '</h3></button><span class="badge">' + st.pct + '%</span></div>' + heat(c, gl, ui.rg) + '</article>'; }).join('') + '</div>' : '<div class="empty"><div>' + I('trend') + '</div><h2>Sua evolução começa aqui</h2><p>Crie um hábito e registre o primeiro progresso.</p></div>';
+      const evoCard = (gl) => { const st = H.stats(s, gl, today); return '<article class="card"><div class="row-flex between"><button class="grow link-title" data-a="hdet" data-id="' + esc(gl.id) + '" aria-label="Abrir detalhes de ' + esc(gl.name) + '"><h3>' + (gl.emoji ? esc(gl.emoji) + ' ' : '') + esc(gl.name) + '</h3></button><div class="row-flex" style="gap:6px;flex:none">' + (gl.archived ? '<span class="badge">Arquivado</span>' : '') + '<span class="badge">' + st.pct + '%</span></div></div>' + heat(c, gl, ui.rg) + '</article>'; };
+      const activeGoals = s.goals.filter((gl) => !gl.archived);
+      const archivedGoals = s.goals.filter((gl) => gl.archived);
+      out += activeGoals.length ? '<div class="list">' + activeGoals.map(evoCard).join('') + '</div>' : '<div class="empty"><div>' + I('trend') + '</div><h2>' + (archivedGoals.length ? 'Nenhum hábito ativo' : 'Sua evolução começa aqui') + '</h2><p>' + (archivedGoals.length ? 'Seus hábitos arquivados ficam logo abaixo.' : 'Crie um hábito e registre o primeiro progresso.') + '</p></div>';
+      if (archivedGoals.length) out += '<details class="fold" style="margin-top:16px"><summary><span>Arquivados (' + archivedGoals.length + ')</span>' + I('chevron-down') + '</summary><div class="list">' + archivedGoals.map(evoCard).join('') + '</div></details>';
     }
     return out;
   }
@@ -191,14 +192,14 @@
   function noteList(c) {
     const { s, ui } = c, q = ui.q.toLowerCase();
     const list = s.notes.filter((n) => (!ui.tg || n.tags.includes(ui.tg)) && (!q || (n.t + ' ' + n.b + ' ' + n.tags.join(' ')).toLowerCase().includes(q))).sort((a, b) => b.ts - a.ts);
-    const card = (n) => '<button class="note" data-a="nopen" data-id="' + esc(n.id) + '" style="--nc:' + (n.c ? NOTE_COLORS[n.c] : 'transparent') + '" aria-label="Abrir nota ' + esc(n.t || n.b.slice(0, 40)) + '">' + (n.t ? '<b>' + esc(n.t) + '</b>' : '') + '<p>' + esc(n.b) + '</p>' + (n.tags.length ? '<div class="tags">' + n.tags.map((t) => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' : '') + '</button>';
+    const card = (n) => '<button class="note' + (n.c ? ' tinted' : '') + '" data-a="nopen" data-id="' + esc(n.id) + '"' + (n.c ? ' style="--nc:' + NOTE_COLORS[n.c] + '"' : '') + ' aria-label="Abrir nota ' + esc(n.t || n.b.slice(0, 40)) + '">' + (n.t ? '<b>' + esc(n.t) + '</b>' : '') + '<p>' + esc(n.b) + '</p>' + (n.tags.length ? '<div class="tags">' + n.tags.map((t) => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' : '') + '</button>';
     const pn = list.filter((n) => n.pin), ot = list.filter((n) => !n.pin);
     if (!list.length) return s.notes.length ? '<div class="empty"><div>' + I('search') + '</div><h2>Nada encontrado</h2><p>Tente outra palavra ou limpe o filtro.</p></div>' : '<div class="empty"><div>' + I('diary') + '</div><h2>Seu diário está vazio</h2><p>Registre ideias, listas e reflexões do dia.</p><button class="btn primary" data-a="nnew">' + I('plus') + 'Escrever primeira nota</button></div>';
     return (pn.length ? sectionH('pin', 'Fixadas', pn.length) + '<div class="notes">' + pn.map(card).join('') + '</div>' : '') + (ot.length ? (pn.length ? sectionH(null, 'Outras', ot.length) : '') + '<div class="notes">' + ot.map(card).join('') + '</div>' : '');
   }
   function dia(c) {
     const { s, ui } = c, tags = [...new Set(s.notes.flatMap((n) => n.tags))].sort();
-    return head(null, 'Diário', gear()) + '<div class="field" style="margin-bottom:6px"><label class="sr" for="q">Pesquisar notas</label><input id="q" type="search" placeholder="Pesquisar notas" value="' + esc(ui.q) + '" autocomplete="off"></div>' +
+    return head(null, 'Diário', gear()) + '<div class="field" style="margin-bottom:6px"><label class="sr" for="q">Pesquisar notas</label><div class="search-wrap">' + I('search') + '<input id="q" type="search" placeholder="Pesquisar notas" value="' + esc(ui.q) + '" autocomplete="off"></div></div>' +
       (tags.length ? '<div class="chips" role="group" aria-label="Filtrar por etiqueta"><button class="chip" data-a="tagf" data-v="" aria-pressed="' + !ui.tg + '">Todas</button>' + tags.map((t) => '<button class="chip" data-a="tagf" data-v="' + esc(t) + '" aria-pressed="' + (ui.tg === t) + '">' + I('tag') + esc(t) + '</button>').join('') + '</div>' : '') + '<div id="nl">' + noteList(c) + '</div>';
   }
 
@@ -208,8 +209,8 @@
     const themeBtn = (v, label, ic) => '<button data-a="theme" data-v="' + v + '" aria-pressed="' + (theme === v) + '">' + I(ic) + label + '</button>';
     let out = head(null, 'Ajustes');
     const arq = c.s.goals.filter((x) => x.archived || x.start > c.today || (x.end && x.end < c.today));
-    if (arq.length) out += '<section class="card"><h2>Arquivados, agendados e encerrados</h2>' + arq.map((x) => '<div class="row-flex between"><span>' + esc(x.name) + ' <small class="muted">' + (x.archived ? 'arquivado' : x.start > c.today ? 'começa ' + x.start.split('-').reverse().join('/') : 'encerrado') + '</small></span><button class="btn sm" data-a="' + (x.archived ? 'unarchive' : 'hedit') + '" data-id="' + esc(x.id) + '">' + (x.archived ? 'Restaurar' : 'Editar') + '</button></div>').join('') + '</section>';
-    out += '<section class="card setting"><h2>Perfil</h2><div class="row-flex" style="margin:8px 0 14px"><div class="avatar" style="width:64px;height:64px;border-radius:20px' + (s.p.photo ? ';background-image:url(\'' + s.p.photo + '\')' : '') + '" aria-hidden="true">' + (s.p.photo ? '' : esc(((s.p.name || '?')[0]).toUpperCase())) + '</div><div class="stack" style="gap:8px"><button class="btn sm" data-a="photo">' + I('camera') + 'Trocar foto</button>' + (s.p.photo ? '<button class="btn sm ghost" data-a="photorm">Remover foto</button>' : '') + '</div></div><div class="field" style="margin-bottom:0"><label for="nm">Nome</label><input id="nm" value="' + esc(s.p.name) + '" maxlength="40" autocomplete="off" placeholder="Como devemos te chamar?"></div></section>';
+    if (arq.length) out += '<section class="card setting"><h2>Arquivados, agendados e encerrados</h2>' + arq.map((x) => '<div class="setting-row"><span>' + esc(x.name) + ' <small class="muted">' + (x.archived ? 'arquivado' : x.start > c.today ? 'começa ' + x.start.split('-').reverse().join('/') : 'encerrado') + '</small></span><button class="btn sm" data-a="' + (x.archived ? 'unarchive' : 'hedit') + '" data-id="' + esc(x.id) + '">' + (x.archived ? 'Restaurar' : 'Editar') + '</button></div>').join('') + '</section>';
+    out += '<section class="card setting"><h2>Perfil</h2><div class="row-flex" style="margin:8px 0 14px"><div class="avatar profile-avatar"' + (s.p.photo ? ' style="background-image:url(\'' + s.p.photo + '\')"' : '') + ' aria-hidden="true">' + (s.p.photo ? '' : esc((nameOf(s) || '?')[0].toUpperCase())) + '</div><div class="stack" style="gap:8px"><button class="btn sm" data-a="photo">' + I('camera') + 'Trocar foto</button>' + (s.p.photo ? '<button class="btn sm ghost" data-a="photorm">Remover foto</button>' : '') + '</div></div><div class="field" style="margin-bottom:0"><label for="nm">Nome</label><input id="nm" value="' + esc(s.p.name) + '" maxlength="40" autocomplete="off" placeholder="Como devemos te chamar?"></div></section>';
     out += '<section class="card setting"><h2>Aparência</h2><p>O tema automático segue o modo escuro do aparelho.</p><div class="seg" role="group" aria-label="Tema">' + themeBtn('auto', 'Auto', 'moonsun') + themeBtn('light', 'Claro', 'sun') + themeBtn('dark', 'Escuro', 'moon') + '</div></section>';
     out += '<section class="card setting"><h2>Como funciona o XP</h2><p>Nível = ⌊√(XP ÷ 50)⌋ + 1. Você tem ' + fmt(xp) + ' XP.</p>' +
       [['Hábito diário concluído', '+' + R.habitDay], ['Meta semanal concluída', '+' + R.habitWeek], ['Tarefa concluída', '+' + R.task], ['Nova nota', '+' + R.note], ['Primeira atividade do dia (+2 por semana seguida, até +25)', '+' + R.dailyBonus], ['Retomada após 3+ dias parado', '+' + R.comeback]].map((x) => '<div class="kv"><span>' + x[0] + '</span><b>' + x[1] + ' XP</b></div>').join('') +

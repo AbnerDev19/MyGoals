@@ -36,7 +36,7 @@
     const add = (k) => { if (k >= from && k <= to) m[k] = (m[k] || 0) + 1; };
     s.goals.forEach((gl) => { const e = s.e[gl.id] || {}; Object.keys(e).forEach((k) => { if (e[k] > 0) add(k); }); });
     s.tasks.forEach((t) => { if (t.done) add(t.doneAt || t.date); });
-    s.notes.forEach((n) => { const k = D.dateFromTs(n.ts); if (k) add(k); });
+    s.notes.forEach((n) => { const k = D.dateFromTs(n.createdAt || n.ts); if (k) add(k); });
     return m;
   }
   const levelFromCount = (n, max) => (n <= 0 ? 0 : Math.max(1, Math.min(4, Math.ceil((4 * n) / max))));
@@ -57,7 +57,8 @@
         const cell = { key, col: c, row: r, level: 0, state: 'ok', tip: '' };
         if (key > todayKey) { cell.state = 'future'; }
         else if (goal) {
-          if (goal.end && key > goal.end) { cell.state = 'before'; cell.tip = tipDate(key) + ' — depois do fim do hábito'; }
+          if (goal.archived && key >= goal.archived) { cell.state = 'before'; cell.tip = tipDate(key) + ' — hábito arquivado'; }
+          else if (goal.end && key > goal.end) { cell.state = 'before'; cell.tip = tipDate(key) + ' — depois do fim do hábito'; }
           else if (key < goal.start) { cell.state = 'before'; cell.tip = tipDate(key) + ' — antes do início do hábito'; }
           else {
             cell.level = habitLevel(s, goal, key); avail++;
@@ -90,13 +91,13 @@
   /** HTML do mapa. goal = null → visão geral (verde). */
   function render(c, goal, range) {
     const m = build(c.s, goal, range, c.today);
-    const cells = m.cells.map((x) => (x.state === 'future' ? '<i class="x" aria-hidden="true"></i>' : '<i data-l="' + x.level + '"' + (x.state === 'before' ? ' class="b"' : '') + ' data-tip="' + esc(x.tip) + '"></i>')).join('');
+    const cells = m.cells.map((x) => (x.state === 'future' ? '<i class="x" aria-hidden="true"></i>' : '<i data-l="' + x.level + '"' + (x.state === 'before' ? ' class="b"' : '') + ' data-tip="' + esc(x.tip) + '" tabindex="0" role="button" aria-label="' + esc(x.tip) + '"></i>')).join('');
     const months = m.months.map((x) => '<span style="grid-column:' + (x.col + 1) + ' / span ' + Math.min(MIN_LABEL_GAP, m.cols - x.col) + '">' + x.label + '</span>').join('');
     const days = DAY_LABELS.map((d) => '<span>' + d + '</span>').join('');
     return '<div class="gh ' + (goal ? 'habit' : 'all') + '" style="--cols:' + m.cols + (goal ? ';--c:' + goal.color : '') + '">' +
       '<div class="gh-scroll" tabindex="0" role="group" aria-label="Mapa de progresso. Role para os lados para ver outros meses.">' +
-      '<div class="gh-body" role="img" aria-label="' + esc((goal ? goal.name + ': ' : 'Visão geral: ') + m.summary) + '">' +
-      '<div class="gh-days" aria-hidden="true">' + days + '</div><div class="gh-months" aria-hidden="true">' + months + '</div><div class="gh-cells" aria-hidden="true">' + cells + '</div></div></div>' +
+      '<div class="gh-body" role="group" aria-label="' + esc((goal ? goal.name + ': ' : 'Visão geral: ') + m.summary) + '">' +
+      '<div class="gh-days" aria-hidden="true">' + days + '</div><div class="gh-months" aria-hidden="true">' + months + '</div><div class="gh-cells">' + cells + '</div></div></div>' +
       '<div class="gh-foot"><span class="gh-tip small muted" aria-live="polite" data-default="' + esc(m.summary) + '">' + esc(m.summary) + '</span>' +
       '<span class="gh-legend" aria-hidden="true"><span>Menos</span>' + [0, 1, 2, 3, 4].map((l) => '<i data-l="' + l + '"></i>').join('') + '<span>Mais</span></span></div></div>';
   }

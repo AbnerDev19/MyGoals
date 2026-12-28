@@ -4,7 +4,7 @@
   'use strict';
   const MG = (g.MG = g.MG || {});
   MG.VERSION = '3.0.1';
-  const D = MG.dates, ST = MG.storage, A = MG.actions, B = MG.backup, G = MG.gamification, V = MG.views, SH = MG.sheets;
+  const D = MG.dates, H = MG.habits, ST = MG.storage, A = MG.actions, B = MG.backup, G = MG.gamification, V = MG.views, SH = MG.sheets;
   const { esc } = MG.util;
   const I = MG.icons.icon;
   const $ = (id) => document.getElementById(id);
@@ -12,10 +12,10 @@
   const adapter = ST.browserAdapter();
   const loaded = ST.load(adapter);
   let S = loaded.state, hold = loaded.status === 'stale';
-  const ui = { tab: 'hoje', sel: D.todayKey(), asel: D.todayKey(), awk: D.weekStartKey(D.todayKey()), aview: g.innerWidth < 600 ? 'dia' : 'semana', jtab: 'miss', achf: 'all', histN: 30, rg: '12m', q: '', tg: '', ov: null, day: D.todayKey(), banners: [] };
-  let lastFocus = null, toastTimer = null, nameTimer = null, saveFailed = false;
+  const ui = { tab: 'hoje', sel: D.todayKey(), asel: D.todayKey(), awk: D.weekStartKey(D.todayKey()), aview: g.innerWidth < 600 ? 'dia' : 'semana', jtab: 'miss', achf: 'all', histN: 30, rg: '12m', q: '', tg: '', ov: null, day: D.todayKey(), banners: [], doneOpen: false };
+  let lastFocus = null, toastTimer = null, nameTimer = null, pendingName = null, saveFailed = false;
 
-  const ctx = () => ({ s: S, ui, today: D.todayKey(), now: D.now() });
+  const ctx = () => ({ s: S, ui, today: D.todayKey(), now: D.now(), doneOpen: ui.doneOpen });
   const TABS = [['hoje', 'Hoje', 'today'], ['prog', 'Jornada', 'journey'], ['agenda', 'Agenda', 'agenda'], ['dia', 'Diário', 'diary']];
 
   /* ---------- tema e barras do sistema ---------- */
@@ -24,7 +24,7 @@
     if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
     const dark = t === 'dark' || (t === 'auto' && g.matchMedia && g.matchMedia('(prefers-color-scheme: dark)').matches);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#11111a' : '#f6f6fb');
+    if (meta) meta.setAttribute('content', dark ? '#111317' : '#f5f5f7');
     try { if (g.AndroidBridge && g.AndroidBridge.setSystemBars) g.AndroidBridge.setSystemBars(dark); } catch (e) { /* fora do app Android */ }
   }
 
@@ -40,7 +40,7 @@
     ui.banners = ui.banners.filter((b) => b.id !== id);
     if (text) ui.banners.push({ id, kind, text, dismissible: dismissible !== false });
   }
-  const bannersHtml = () => ui.banners.map((b) => '<div class="banner' + (b.kind === 'info' ? ' info' : '') + '" role="' + (b.kind === 'info' ? 'status' : 'alert') + '">' + I(b.kind === 'info' ? 'info' : 'alert') + '<div class="grow">' + esc(b.text) + (b.id === 'save' ? '<br><button class="btn sm" data-a="retrysave">Tentar salvar de novo</button> <button class="btn sm" data-a="export">Exportar backup</button>' : b.id === 'stale' ? '<br><button class="btn sm" data-a="usestale">Usar dados antigos</button>' : '') + '</div>' + (b.dismissible ? '<button class="icon-btn" style="width:36px;height:36px" data-a="dismiss" data-id="' + b.id + '" aria-label="Fechar aviso">' + I('x') + '</button>' : '') + '</div>').join('');
+  const bannersHtml = () => ui.banners.map((b) => '<div class="banner' + (b.kind === 'info' ? ' info' : '') + '" role="' + (b.kind === 'info' ? 'status' : 'alert') + '">' + I(b.kind === 'info' ? 'info' : 'alert') + '<div class="grow">' + esc(b.text) + (b.id === 'save' ? '<br><button class="btn sm" data-a="retrysave">Tentar salvar de novo</button> <button class="btn sm" data-a="export">Exportar backup</button>' : b.id === 'stale' ? '<br><button class="btn sm" data-a="usestale">Usar dados antigos</button>' : '') + '</div>' + (b.dismissible ? '<button class="icon-btn" style="width:44px;height:44px" data-a="dismiss" data-id="' + b.id + '" aria-label="Fechar aviso">' + I('x') + '</button>' : '') + '</div>').join('');
 
   /* ---------- persistência ---------- */
   function persist() {
@@ -52,7 +52,8 @@
   }
 
   /* ---------- renderização ---------- */
-  function render() {
+  function render(opts) {
+    const keepOverlay = !!(opts && opts.keepOverlay);
     const c = ctx();
     const page = { hoje: V.hoje, prog: V.prog, agenda: V.agenda, dia: V.dia, aju: V.aju }[ui.tab](c);
     const focus = captureFocus();
@@ -60,7 +61,7 @@
     $('nv').innerHTML = '<div class="bar-in" role="group" aria-label="Navegação principal">' + TABS.map((t) => '<button data-a="tab" data-v="' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + I(t[2]) + '<span>' + t[1] + '</span></button>').join('') + '</div>';
     const fab = ui.tab === 'hoje' || ui.tab === 'agenda' ? '<button class="fab" data-a="menu" aria-label="Adicionar hábito, tarefa ou nota">' + I('plus') + '<span>Novo</span></button>' : ui.tab === 'dia' ? '<button class="fab" data-a="nnew" aria-label="Nova nota">' + I('plus') + '<span>Nota</span></button>' : '';
     $('fabbox').innerHTML = fab;
-    renderOverlay(c);
+    if (!keepOverlay) renderOverlay(c);
     restoreFocus(focus);
     scrollHeatToEnd();
   }
@@ -70,6 +71,8 @@
     const box = $('overlay'), open = !!ui.ov;
     const had = box.innerHTML !== '';
     box.innerHTML = open ? SH.render(c) : '';
+    document.documentElement.classList.toggle('ov-open', open);
+    document.body.classList.toggle('ov-open', open);
     ['app', 'nv', 'fabbox'].forEach((id) => { const el = $(id); if (open) { el.setAttribute('inert', ''); el.setAttribute('aria-hidden', 'true'); } else { el.removeAttribute('inert'); el.removeAttribute('aria-hidden'); } });
     if (open && !had) {
       const first = box.querySelector('#cf-cancel, input:not([type=hidden]):not([disabled]), textarea, button.btn.primary, button');
@@ -77,7 +80,6 @@
     }
     if (!open && had && lastFocus && document.contains(lastFocus)) { try { lastFocus.focus({ preventScroll: true }); } catch (e) { /* elemento removido */ } }
   }
-  function refocus(a, v) { const el = $('overlay').querySelector('[data-a="' + a + '"]' + (v != null ? '[data-v="' + v + '"]' : '')); if (el) el.focus({ preventScroll: true }); }
   const captureFocus = () => { const el = document.activeElement; return el && el.dataset && el.dataset.a && $('app').contains(el) ? { a: el.dataset.a, id: el.dataset.id, d: el.dataset.d, v: el.dataset.v } : null; };
   function restoreFocus(f) {
     if (!f) return;
@@ -100,13 +102,29 @@
     render();
     return r;
   }
-  function replaceState(next) { S = next; applyTheme(); ui.ov = null; ui.q = ''; ui.tg = ''; }
+  function flushName() {
+    if (!nameTimer && pendingName === null) return false;
+    clearTimeout(nameTimer);
+    nameTimer = null;
+    const nextName = pendingName !== null ? pendingName : ($('nm') ? $('nm').value : null);
+    pendingName = null;
+    if (nextName !== null) { A.setName(S, nextName); return true; }
+    return false;
+  }
+  function replaceState(next) {
+    clearTimeout(nameTimer);
+    nameTimer = null;
+    pendingName = null;
+    hold = false;
+    banner('stale', 'error', null);
+    S = next; applyTheme(); ui.ov = null; ui.q = ''; ui.tg = '';
+  }
 
   function openConfirm(o) { openOv(Object.assign({ k: 'confirm', danger: true, label: 'Confirmar', back: ui.ov && ui.ov.k !== 'confirm' ? ui.ov : null }, o)); }
   const CONFIRM = {
-    delHabit(id) { mutate(() => A.archiveHabit(S, id), () => { ui.ov = null; lastFocus = null; }); toast('Hábito arquivado'); },
-    delTask(id) { mutate(() => A.deleteTask(S, id), () => { ui.ov = null; }); toast('Tarefa excluída'); },
-    delNote(id) { mutate(() => A.deleteNote(S, id), () => { ui.ov = null; }); toast('Nota excluída'); },
+    delHabit(id) { mutate(() => A.archiveHabit(S, id), (r) => { ui.ov = null; lastFocus = null; const d = A.describe(r); toast(d ? 'Hábito arquivado · ' + d : 'Hábito arquivado'); }); },
+    delTask(id) { mutate(() => A.deleteTask(S, id), (r) => { ui.ov = null; const d = A.describe(r); toast(d ? 'Tarefa excluída · ' + d : 'Tarefa excluída'); }); },
+    delNote(id) { mutate(() => A.deleteNote(S, id), (r) => { ui.ov = null; const d = A.describe(r); toast(d ? 'Nota excluída · ' + d : 'Nota excluída'); }); },
     clear() {
       const snap = ST.snapshot(adapter, S);
       if (!snap.ok) { toast('Não foi possível guardar a cópia de segurança. Exporte um backup antes.', 5000); return; }
@@ -116,7 +134,7 @@
     sample() {
       const snap = ST.snapshot(adapter, S);
       if (!snap.ok) { toast('Não foi possível guardar a cópia de segurança. Exporte um backup antes.', 5000); return; }
-      const n = A.sampleState(D.todayKey()); n.p = S.p.name ? S.p : n.p; n.prefs = S.prefs;
+      const n = A.sampleState(D.todayKey()); n.p = S.p.name || S.p.photo ? S.p : n.p; n.prefs = S.prefs;
       G.syncAchievements(n, D.todayKey());
       replaceState(n); persist(); render(); toast('Dados de exemplo carregados. Sua cópia anterior foi guardada.', 4500);
     },
@@ -130,6 +148,7 @@
 
   /* ---------- backup ---------- */
   function exportFile() {
+    if (flushName()) persist();
     const json = B.toJson(S), name = B.fileName();
     try {
       if (g.AndroidBridge && g.AndroidBridge.saveFile) { g.AndroidBridge.saveFile(name, json); return; }
@@ -141,6 +160,7 @@
     } catch (e) { toast('Não foi possível exportar. Use "Copiar backup".', 4000); }
   }
   function copyBackup() {
+    if (flushName()) persist();
     const json = B.toJson(S);
     const fallback = () => { const ta = document.createElement('textarea'); ta.value = json; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } ta.remove(); toast(ok ? 'Backup copiado.' : 'Não foi possível copiar. Use "Exportar para arquivo".', ok ? 2600 : 4500); };
     if (g.navigator.clipboard && g.navigator.clipboard.writeText) g.navigator.clipboard.writeText(json).then(() => toast('Backup copiado.'), fallback); else fallback();
@@ -208,12 +228,34 @@
     persist(); toast(A.describe(r)); ui.ov = null; render();
   }
 
+  /* ---------- navegação ---------- */
+  function switchTab(tabId, dir) {
+    const at = (v) => TABS.findIndex((t) => t[0] === v);
+    if (ui.tab === tabId) {
+      if (ui.ov) { ui.ov = null; render(); }
+      return;
+    }
+    const from = at(ui.tab), to = at(tabId);
+    ui.tab = tabId; ui.ov = null; render(); g.scrollTo(0, 0);
+    const p = $('app').firstChild;
+    if (p) {
+      const cls = dir === 'in-left' || dir === 'in-right' ? dir : (to < 0 ? 'in-right' : from < 0 ? 'in-left' : to > from ? 'in-right' : 'in-left');
+      p.classList.add(cls);
+    }
+  }
+  function clearInvalid(ids) { ids.forEach((id) => { const el = $(id); if (el) el.removeAttribute('aria-invalid'); }); }
+
   /* ---------- ações (delegação de eventos) ---------- */
   const ACTIONS = {
     usestale() { hold = false; banner('stale', 'error', null); persist(); render(); },
-    unarchive(el) { const x = S.goals.find((y) => y.id === el.dataset.id); if (x) { delete x.archived; persist(); render(); } },
+    unarchive(el) {
+      mutate(() => A.unarchiveHabit(S, el.dataset.id), (r) => {
+        const d = A.describe(r);
+        toast(d ? 'Hábito restaurado · ' + d : 'Hábito restaurado');
+      });
+    },
     tmove(el) { mutate(() => A.updateTask(S, el.dataset.id, { date: D.todayKey() })); },
-    tab(el) { const at = (v) => TABS.findIndex((t) => t[0] === v), from = at(ui.tab); ui.tab = el.dataset.v; ui.ov = null; render(); g.scrollTo(0, 0); const p = $('app').firstChild; p.classList.add(at(ui.tab) < 0 || at(ui.tab) > from ? 'in-right' : 'in-left'); },
+    tab(el) { switchTab(el.dataset.v); },
     sel(el) { ui.sel = el.dataset.d; render(); },
     selwk(el) { ui.sel = D.addKey(ui.sel, +el.dataset.v); render(); },
     seltoday() { ui.sel = D.todayKey(); render(); },
@@ -224,31 +266,65 @@
     hdet(el) { openOv({ k: 'det', id: el.dataset.id }); },
     menu() { openOv({ k: 'menu' }); },
     hnew() { openOv({ k: 'habit', id: null, draft: { name: '', emoji: '', color: MG.schema.COLORS[0], type: 'check', target: 1, unit: '' } }); },
-    hedit(el) { const gl = S.goals.find((x) => x.id === el.dataset.id); if (gl) { ui.ov = null; openOv({ k: 'habit', id: gl.id, draft: { name: gl.name, emoji: gl.emoji, color: gl.color, type: gl.type, target: gl.target, unit: gl.unit, start: gl.start, end: gl.end || '' } }); } },
+    hedit(el) { const gl = S.goals.find((x) => x.id === el.dataset.id); if (gl) { ui.ov = null; openOv({ k: 'habit', id: gl.id, draft: { name: gl.name, emoji: gl.emoji, color: gl.color, type: gl.type, target: gl.type === 'check' ? 1 : H.targetAt(gl, D.todayKey()), unit: gl.unit, start: gl.start, end: gl.end || '' } }); } },
     col(el) { ui.ov.draft.color = el.dataset.v; el.parentNode.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); },
     hsave() {
-      const ov = ui.ov, d = { name: val('f-name'), emoji: val('f-emoji'), color: ov.draft.color, type: $('f-type').value, target: val('f-target') || 1, unit: val('f-unit'), start: val('f-start'), end: val('f-end') };
+      const ov = ui.ov, d = { name: val('f-name'), emoji: val('f-emoji'), color: ov.draft.color, type: $('f-type').value, target: val('f-target'), unit: val('f-unit'), start: val('f-start'), end: val('f-end') };
       ov.draft = d;
+      clearInvalid(['f-name', 'f-type', 'f-target', 'f-start', 'f-end']);
       const r = ov.id ? A.updateHabit(S, ov.id, d) : A.createHabit(S, d);
-      if (r.ok === false) { if ($('f-name')) $('f-name').setAttribute('aria-invalid', 'true'); showFormError(r.error); return; }
-      persist(); toast(ov.id ? 'Hábito atualizado.' : 'Hábito criado. ' + A.describe(r)); ui.ov = null; render();
+      if (r.ok === false) {
+        const fid = r.field || (/meta/i.test(r.error) ? 'f-target' : /fim|data/i.test(r.error) ? 'f-end' : /tipo/i.test(r.error) ? 'f-type' : 'f-name');
+        if ($(fid)) $(fid).setAttribute('aria-invalid', 'true');
+        showFormError(r.error); return;
+      }
+      persist();
+      const desc = A.describe(r);
+      toast([ov.id ? 'Hábito atualizado.' : 'Hábito criado.', desc].filter(Boolean).join(' '));
+      ui.ov = null; render();
     },
-    hdelask(el) { const gl = S.goals.find((x) => x.id === el.dataset.id); openConfirm({ title: 'Arquivar "' + (gl ? gl.name : 'hábito') + '"?', body: 'Ele sai das listas, mas os registros e a sequência continuam. Dá para restaurar em Ajustes.', label: 'Arquivar hábito', what: 'delHabit', arg: el.dataset.id }); },
+    hdelask(el) { syncOverlayDraft(); const gl = S.goals.find((x) => x.id === el.dataset.id); openConfirm({ title: 'Arquivar "' + (gl ? gl.name : 'hábito') + '"?', body: 'Ele sai das listas, mas os registros e a sequência continuam. Dá para restaurar em Ajustes.', label: 'Arquivar hábito', what: 'delHabit', arg: el.dataset.id }); },
     tnew() { openOv({ k: 'task', id: null, draft: { t: '', date: ui.tab === 'agenda' ? ui.asel : ui.sel, time: '', prio: false } }); },
     tedit(el) { const t = S.tasks.find((x) => x.id === el.dataset.id); if (t) openOv({ k: 'task', id: t.id, draft: { t: t.t, date: t.date, time: t.time, prio: t.prio === 1 } }); },
     tsave() {
       const ov = ui.ov, d = { t: val('f-title'), date: val('f-date'), time: val('f-time'), prio: $('f-prio').checked ? 1 : 0 };
       ov.draft = { t: d.t, date: d.date, time: d.time, prio: d.prio === 1 };
+      clearInvalid(['f-title', 'f-date', 'f-time']);
       const r = ov.id ? A.updateTask(S, ov.id, d) : A.createTask(S, d);
-      if (r.ok === false) { $('f-title').setAttribute('aria-invalid', String(/título/i.test(r.error))); showFormError(r.error); return; }
+      if (r.ok === false) {
+        const fid = r.field || (/data/i.test(r.error) ? 'f-date' : /horário|hora/i.test(r.error) ? 'f-time' : 'f-title');
+        if ($(fid)) $(fid).setAttribute('aria-invalid', 'true');
+        showFormError(r.error); return;
+      }
       persist(); toast(ov.id ? 'Tarefa atualizada.' : 'Tarefa criada.'); ui.ov = null; render();
     },
-    tdelask(el) { const t = S.tasks.find((x) => x.id === el.dataset.id); openConfirm({ title: 'Excluir tarefa?', body: t && t.done ? 'A tarefa está concluída: o XP dela será estornado (o estorno fica no histórico).' : 'Esta ação não pode ser desfeita.', label: 'Excluir tarefa', what: 'delTask', arg: el.dataset.id }); },
+    tdelask(el) { syncOverlayDraft(); const t = S.tasks.find((x) => x.id === el.dataset.id); openConfirm({ title: 'Excluir tarefa?', body: t && t.done ? 'A tarefa está concluída: o XP dela será estornado (o estorno fica no histórico).' : 'Esta ação não pode ser desfeita.', label: 'Excluir tarefa', what: 'delTask', arg: el.dataset.id }); },
     nnew() { openOv({ k: 'note', note: A.newNote(), isNew: true }); },
     nopen(el) { const n = S.notes.find((x) => x.id === el.dataset.id); if (n) openOv({ k: 'note', note: JSON.parse(JSON.stringify(n)) }); },
     nsave() { saveNoteAndClose(); },
-    npin() { syncNote(); ui.ov.note.pin = !ui.ov.note.pin; renderOverlay(ctx()); refocus('npin'); },
-    ncol(el) { syncNote(); ui.ov.note.c = +el.dataset.v; const v = el.dataset.v; renderOverlay(ctx()); refocus('ncol', v); },
+    npin(el) {
+      syncNote();
+      const pinned = !ui.ov.note.pin;
+      ui.ov.note.pin = pinned;
+      el.setAttribute('aria-pressed', String(pinned));
+      el.setAttribute('aria-label', pinned ? 'Desafixar nota' : 'Fixar nota');
+      let sr = el.querySelector('.sr');
+      if (pinned && !sr) { sr = document.createElement('span'); sr.className = 'sr'; sr.textContent = 'Fixada'; el.appendChild(sr); }
+      else if (!pinned && sr) sr.remove();
+    },
+    ncol(el) {
+      syncNote();
+      const c = +el.dataset.v;
+      ui.ov.note.c = c;
+      el.parentNode.querySelectorAll('[data-a="ncol"]').forEach((b) => b.setAttribute('aria-pressed', String(b === el)));
+      const ed = el.closest('.editor');
+      const col = c ? V.NOTE_COLORS[c] : '';
+      if (ed) {
+        ed.classList.toggle('tinted', !!col);
+        if (col) ed.style.setProperty('--nc', col);
+        else ed.style.removeProperty('--nc');
+      }
+    },
     ndelask() { syncNote(); const id = ui.ov.note.id, exists = S.notes.some((n) => n.id === id); if (!exists) { ui.ov = null; render(); return; } openConfirm({ title: 'Excluir nota?', body: 'A nota será apagada. O XP da criação dela será estornado.', label: 'Excluir nota', what: 'delNote', arg: id }); },
     tagf(el) { ui.tg = el.dataset.v; render(); },
     claim(el) { mutate(() => A.claimMission(S, el.dataset.id)); },
@@ -284,6 +360,47 @@
     retrysave() { if (persist()) { toast('Salvo.'); render(); } else render(); }
   };
 
+  let suppressClickUntil = 0;
+  function toggleHeatCell(cell) {
+    const gh = cell.closest('.gh');
+    if (!gh) return;
+    const tip = gh.querySelector('.gh-tip');
+    const wasSelected = cell.classList.contains('sel');
+    gh.querySelectorAll('.gh-cells i.sel').forEach((el) => el.classList.remove('sel'));
+    if (wasSelected) {
+      if (tip) tip.textContent = tip.dataset.default;
+    } else {
+      cell.classList.add('sel');
+      if (tip) tip.textContent = cell.dataset.tip;
+    }
+  }
+  function syncOverlayDraft() {
+    if (!ui.ov) return;
+    if (ui.ov.k === 'note') { syncNote(); return; }
+    if (ui.ov.k === 'import') { if ($('imp-text')) ui.ov.text = $('imp-text').value; return; }
+    if (ui.ov.k === 'habit' && ui.ov.draft) {
+      const d = ui.ov.draft;
+      if ($('f-name')) d.name = val('f-name');
+      if ($('f-emoji')) d.emoji = val('f-emoji');
+      if ($('f-type')) d.type = $('f-type').value;
+      if ($('f-target')) d.target = val('f-target');
+      if ($('f-unit')) d.unit = val('f-unit');
+      if ($('f-start')) d.start = val('f-start');
+      if ($('f-end')) d.end = val('f-end');
+      return;
+    }
+    if (ui.ov.k === 'task' && ui.ov.draft) {
+      const d = ui.ov.draft;
+      if ($('f-title')) d.t = val('f-title');
+      if ($('f-date')) d.date = val('f-date');
+      if ($('f-time')) d.time = val('f-time');
+      if ($('f-prio')) d.prio = $('f-prio').checked;
+    }
+  }
+
+  document.addEventListener('click', (ev) => {
+    if (Date.now() < suppressClickUntil) { ev.preventDefault(); ev.stopPropagation(); }
+  }, true);
   document.addEventListener('click', (ev) => {
     const el = ev.target.closest('[data-a]');
     if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
@@ -295,20 +412,25 @@
   document.addEventListener('click', (ev) => {
     const cell = ev.target.closest && ev.target.closest('.gh-cells i[data-tip]');
     if (!cell) return;
-    const tip = cell.closest('.gh').querySelector('.gh-tip');
-    tip.textContent = tip.textContent === cell.dataset.tip ? tip.dataset.default : cell.dataset.tip;
+    toggleHeatCell(cell);
   });
   document.addEventListener('input', (ev) => {
     const t = ev.target;
     if (t.id === 'q') { ui.q = t.value; const nl = $('nl'); if (nl) nl.innerHTML = V.noteList(ctx()); }
-    else if (t.id === 'nm') { clearTimeout(nameTimer); nameTimer = setTimeout(() => { A.setName(S, t.value); persist(); }, 400); }
+    else if (t.id === 'nm') { pendingName = t.value; clearTimeout(nameTimer); nameTimer = setTimeout(() => { flushName(); persist(); }, 400); }
   });
   document.addEventListener('change', (ev) => {
     const t = ev.target;
     if (t.id === 'f-type' && $('qty')) { $('qty').hidden = t.value === 'check'; ui.ov.draft.type = t.value; }
   });
+  document.addEventListener('toggle', (ev) => {
+    const t = ev.target;
+    if (t && t.matches && t.matches('details[data-fold="done"]')) ui.doneOpen = t.open;
+  }, true);
   document.addEventListener('focusin', (ev) => { const t = ev.target; if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'auto' }), 250); });
   document.addEventListener('keydown', (ev) => {
+    const cell = ev.target && ev.target.matches && ev.target.matches('.gh-cells i[data-tip]') ? ev.target : null;
+    if (cell && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); toggleHeatCell(cell); return; }
     if (ev.key === 'Escape' && ui.ov) { ev.preventDefault(); MGApp.handleBack(); return; }
     if (ev.key === 'Tab' && ui.ov) {
       const f = [...$('overlay').querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')].filter((e) => e.offsetParent !== null);
@@ -329,18 +451,20 @@
     ui.day = t;
     if (wasToday) ui.sel = t;
     if (aWas) { ui.asel = t; ui.awk = D.weekStartKey(t); }
+    syncOverlayDraft();
+    const keepOverlay = !!(ui.ov && ['habit', 'task', 'import', 'note'].includes(ui.ov.k));
     const fresh = G.syncAchievements(S, t);
-    persist(); render();
+    persist(); render({ keepOverlay });
     if (fresh.length) toast('Conquista desbloqueada: ' + fresh.map((a) => a.title).join(', '), 3200);
   }
   const MGApp = {
     /** Chamado pelo botão Voltar do Android. Devolve 'exit' apenas quando o app pode fechar. */
     handleBack() {
       if (ui.ov) { if (ui.ov.k === 'note') saveNoteAndClose(); else closeOv(); return 'modal'; }
-      if (ui.tab !== 'hoje') { ui.tab = 'hoje'; render(); return 'tab'; }
+      if (ui.tab !== 'hoje') { switchTab('hoje', 'in-left'); return 'tab'; }
       return 'exit';
     },
-    flush() { if (ui.ov && ui.ov.k === 'note') { syncNote(); A.saveNote(S, ui.ov.note); } persist(); },
+    flush() { flushName(); if (ui.ov && ui.ov.k === 'note') { syncNote(); A.saveNote(S, ui.ov.note); } persist(); },
     onResume() { checkDay(); },
     onNativeSave(ok) { toast(ok ? 'Backup salvo no arquivo escolhido.' : 'O backup não foi salvo.', ok ? 3000 : 4500); }
   };
@@ -348,6 +472,83 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) MGApp.flush(); else checkDay(); });
   g.addEventListener('pagehide', () => MGApp.flush());
   setInterval(checkDay, 30000);
+
+  /* ---------- arrastar para o lado troca de página ---------- */
+  let swipe = null, swipeResetTimer = null, swipeTransitionEnd = null, swipeTransitionPage = null;
+  const detachSwipeTransition = () => {
+    if (swipeTransitionPage && swipeTransitionEnd) {
+      swipeTransitionPage.removeEventListener('transitionend', swipeTransitionEnd);
+    }
+    swipeTransitionPage = null;
+    swipeTransitionEnd = null;
+  };
+  const resetSwipe = (animate) => {
+    const page = swipe && swipe.page ? swipe.page : ($('app') && $('app').firstChild);
+    clearTimeout(swipeResetTimer);
+    swipeResetTimer = null;
+    detachSwipeTransition();
+    if (page && page.style) {
+      if (animate && page.style.transform && page.style.transform !== 'translateX(0px)') {
+        page.style.transition = 'transform .18s ease-out';
+        page.style.transform = '';
+        const clear = (ev) => {
+          if (ev && ev.target !== page) return;
+          page.style.transition = '';
+          detachSwipeTransition();
+          clearTimeout(swipeResetTimer);
+          swipeResetTimer = null;
+        };
+        swipeTransitionPage = page;
+        swipeTransitionEnd = clear;
+        page.addEventListener('transitionend', clear);
+        swipeResetTimer = setTimeout(clear, 220);
+      } else {
+        page.style.transition = '';
+        page.style.transform = '';
+      }
+    }
+    swipe = null;
+  };
+  const rolaDeLado = (el) => { for (; el && el !== document.body; el = el.parentElement) { if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; } return false; };
+  document.addEventListener('touchstart', (ev) => {
+    if (ui.ov || !ev.touches || ev.touches.length !== 1) { resetSwipe(); return; }
+    const raw = ev.target;
+    const el = raw && raw.nodeType === 1 ? raw : raw && raw.parentElement;
+    if (!el || el.closest('input,textarea,select,#nv,.fab,[data-no-swipe]') || rolaDeLado(el)) { resetSwipe(); return; }
+    const x = ev.touches[0].clientX, y = ev.touches[0].clientY;
+    // Ignora a borda lateral reservada para o gesto "Voltar" do Android.
+    if (x < 24 || x > g.innerWidth - 24) { resetSwipe(); return; }
+    resetSwipe();
+    swipe = { x, y, t: Date.now(), locked: null, page: $('app') && $('app').firstChild };
+  }, { passive: true });
+  document.addEventListener('touchmove', (ev) => {
+    if (!swipe) return;
+    if (ui.ov || !ev.touches || ev.touches.length !== 1) { resetSwipe(true); return; }
+    const dx = ev.touches[0].clientX - swipe.x, dy = ev.touches[0].clientY - swipe.y;
+    if (!swipe.locked) {
+      if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx)) { resetSwipe(true); return; }
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) swipe.locked = 'x';
+    }
+    if (swipe.locked === 'x' && swipe.page && swipe.page.style) {
+      const i = TABS.findIndex((t) => t[0] === ui.tab);
+      const canGo = i >= 0 && !!TABS[i + (dx < 0 ? 1 : -1)];
+      const offset = canGo ? Math.max(-72, Math.min(72, dx * 0.35)) : Math.max(-18, Math.min(18, dx * 0.12));
+      swipe.page.style.transition = 'none';
+      swipe.page.style.transform = 'translateX(' + offset.toFixed(1) + 'px)';
+    }
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => resetSwipe(true), { passive: true });
+  document.addEventListener('touchend', (ev) => {
+    if (!swipe) return;
+    const s0 = swipe;
+    if (ui.ov || !ev.changedTouches || !ev.changedTouches.length) { resetSwipe(); return; }
+    const dx = ev.changedTouches[0].clientX - s0.x, dy = ev.changedTouches[0].clientY - s0.y, dt = Date.now() - s0.t;
+    const i = TABS.findIndex((t) => t[0] === ui.tab), next = TABS[i + (dx < 0 ? 1 : -1)];
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8 || dt > 600 || i < 0 || !next) { resetSwipe(true); return; }
+    resetSwipe();
+    suppressClickUntil = Date.now() + 120;
+    switchTab(next[0], dx < 0 ? 'in-right' : 'in-left');
+  }, { passive: true });
 
   /* ---------- inicialização ---------- */
   applyTheme();

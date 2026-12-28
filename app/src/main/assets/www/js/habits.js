@@ -41,6 +41,10 @@
   /** Lista de períodos (dias ou semanas) desde o início até hoje: true = concluído. */
   function sequence(s, goal, todayKey) {
     const out = [];
+    if (goal.archived) {
+      const archCap = D.addKey(goal.archived, -1);
+      if (archCap < todayKey) todayKey = archCap;
+    }
     if (goal.start > todayKey) return out;
     if (goal.end && goal.end < todayKey) todayKey = goal.end;
     if (goal.type === 'weekly') for (let w = D.weekStartKey(goal.start); w <= todayKey; w = D.addKey(w, 7)) out.push(isComplete(s, goal, w));
@@ -60,13 +64,21 @@
 
   function validate(input) {
     const name = String(input.name == null ? '' : input.name).trim();
-    if (!name) return { ok: false, error: 'Dê um nome ao hábito.' };
-    if (name.length > 80) return { ok: false, error: 'O nome pode ter no máximo 80 caracteres.' };
-    if (!['check', 'daily', 'weekly'].includes(input.type)) return { ok: false, error: 'Escolha o tipo do hábito.' };
-    const target = input.type === 'check' ? 1 : Math.round(+input.target);
-    if (!Number.isFinite(target) || target < 1 || target > 1e7) return { ok: false, error: 'A meta deve ser um número a partir de 1.' };
-    if ((input.start && !D.isKey(input.start)) || (input.end && !D.isKey(input.end))) return { ok: false, error: 'Data inválida.' };
-    if (input.start && input.end && input.end < input.start) return { ok: false, error: 'O fim não pode ser antes do início.' };
+    if (!name) return { ok: false, error: 'Dê um nome ao hábito.', field: 'f-name' };
+    if (name.length > 80) return { ok: false, error: 'O nome pode ter no máximo 80 caracteres.', field: 'f-name' };
+    if (!['check', 'daily', 'weekly'].includes(input.type)) return { ok: false, error: 'Escolha o tipo do hábito.', field: 'f-type' };
+    let target = 1;
+    if (input.type !== 'check') {
+      const raw = String(input.target == null ? '' : input.target).trim();
+      const num = raw === '' ? NaN : Number(raw);
+      if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1 || num > 1e7) {
+        return { ok: false, error: 'A meta deve ser um número inteiro a partir de 1.', field: 'f-target' };
+      }
+      target = num;
+    }
+    if (input.start && !D.isKey(input.start)) return { ok: false, error: 'Data inválida.', field: 'f-start' };
+    if (input.end && !D.isKey(input.end)) return { ok: false, error: 'Data inválida.', field: 'f-end' };
+    if (input.start && input.end && input.end < input.start) return { ok: false, error: 'O fim não pode ser antes do início.', field: 'f-end' };
     return { ok: true, name, target };
   }
 
@@ -86,17 +98,24 @@
     const goal = s.goals.find((x) => x.id === id);
     if (!goal) return { ok: false, error: 'Hábito não encontrado.' };
     const end = patch.end == null ? goal.end : patch.end;
-    const v = validate({ start: goal.start, end, name: patch.name == null ? goal.name : patch.name, type: goal.type, target: patch.target == null ? goal.target : patch.target });
+    const prevTarget = todayKey > goal.start ? targetAt(goal, todayKey) : goal.target;
+    const v = validate({ start: goal.start, end, name: patch.name == null ? goal.name : patch.name, type: goal.type, target: patch.target == null ? prevTarget : patch.target });
     if (!v.ok) return v;
     goal.name = v.name;
     if (end) goal.end = end; else delete goal.end;
     if (patch.emoji != null) goal.emoji = String(patch.emoji).trim().slice(0, 8);
     if (patch.unit != null) goal.unit = String(patch.unit).trim().slice(0, 20);
     if (/^#[0-9a-fA-F]{6}$/.test(patch.color)) goal.color = patch.color;
-    if (goal.type !== 'check' && v.target !== goal.target) {
-      const last = goal.targets[goal.targets.length - 1];
-      if (last.from === todayKey) last.target = v.target; else goal.targets.push({ from: todayKey, target: v.target });
-      goal.target = v.target;
+    if (goal.type !== 'check' && v.target !== prevTarget) {
+      if (todayKey <= goal.start) {
+        goal.targets = [{ from: goal.start, target: v.target }];
+      } else {
+        const list = (Array.isArray(goal.targets) ? goal.targets : [{ from: goal.start, target: goal.target }]).filter((t) => t.from !== todayKey);
+        list.push({ from: todayKey, target: v.target });
+        list.sort((a, b) => D.cmp(a.from, b.from));
+        goal.targets = list;
+      }
+      goal.target = goal.targets[goal.targets.length - 1].target;
     }
     return { ok: true, goal };
   }

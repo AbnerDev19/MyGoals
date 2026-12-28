@@ -1,5 +1,5 @@
-const CACHE = 'mygoals-shell-v7';
-const ASSETS = ['./', './index.html', './css/base.css', './css/components.css', './css/pages.css', './css/theme.css', './js/util.js', './js/dates.js', './js/icons.js', './js/schema.js', './js/storage.js', './js/habits.js', './js/tasks.js', './js/gamification.js', './js/calendar.js', './js/backup.js', './js/heatmap.js', './js/actions.js', './js/views.js', './js/sheets.js', './js/app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const CACHE = 'mygoals-shell-v9';
+const ASSETS = ['./', './index.html', './css/base.css', './css/components.css', './css/pages.css', './css/theme.css', './fonts/bricolage-grotesque-latin-700-normal.woff2', './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-600-normal.woff2', './js/util.js', './js/dates.js', './js/icons.js', './js/schema.js', './js/storage.js', './js/habits.js', './js/tasks.js', './js/gamification.js', './js/calendar.js', './js/backup.js', './js/heatmap.js', './js/actions.js', './js/views.js', './js/sheets.js', './js/app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
@@ -13,5 +13,5 @@ self.addEventListener('fetch', event => {
       const copy = response.clone(); caches.open(CACHE).then(cache => cache.put(event.request, copy));
     }
     return response;
-  }).catch(() => caches.match('./index.html'))));
+  }).catch(() => (event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
 });

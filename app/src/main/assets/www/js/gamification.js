@@ -79,7 +79,7 @@
     return entry;
   }
   /** Lançamentos mais recentes primeiro, para a tela de histórico de XP. */
-  const history = (game, limit) => game.ledger.slice().sort((a, b) => b.at - a.at || 0).slice(0, limit || 50);
+  const history = (game, limit) => game.ledger.map((e, i) => ({ e, i })).sort((a, b) => b.e.at - a.e.at || b.i - a.i).slice(0, limit || 50).map((x) => x.e);
 
   /* ---------- atividade e sequências ---------- */
   /** Dias com qualquer atividade real: registro de hábito, tarefa concluída ou nota. Derivado dos dados. */

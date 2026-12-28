@@ -7,7 +7,7 @@
   const { esc, fmt } = MG.util;
   const I = MG.icons.icon;
 
-  const sheet = (id, title, body, extra) => '<div class="scrim" data-a="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dlg-t"' + (extra || '') + '><div class="grab" aria-hidden="true"></div><h2 id="dlg-t">' + title + '</h2>' + body + '</div></div>';
+  const sheet = (id, title, body, role) => '<div class="scrim" data-a="scrim"><div class="sheet" role="' + (role || 'dialog') + '" aria-modal="true" aria-labelledby="dlg-t"><div class="grab" aria-hidden="true"></div><h2 id="dlg-t">' + title + '</h2>' + body + '</div></div>';
   const errBox = (e) => (e ? '<p class="err" role="alert" id="f-err">' + I('alert') + esc(e) + '</p>' : '<p class="err" role="alert" id="f-err" hidden></p>');
 
   function menu() {
@@ -31,7 +31,7 @@
       '<div class="field"><label for="f-start">Começa em</label><input id="f-start" type="date" value="' + esc(d.start || c.today) + '"' + (editing ? ' disabled' : '') + '></div>' +
       '<div class="field"><label for="f-end">Termina em (opcional)</label><input id="f-end" type="date" value="' + esc(d.end || '') + '"></div>' +
       errBox(ov.error) + '<div class="actions"><button class="btn" data-a="close">Cancelar</button><button class="btn primary" data-a="hsave">Salvar</button></div>' +
-      (editing ? '<div class="actions"><button class="btn danger" data-a="hdelask" data-id="' + esc(editing.id) + '">' + I('trash') + 'Excluir hábito</button></div>' : ''));
+      (editing ? '<div class="actions"><button class="btn danger" data-a="hdelask" data-id="' + esc(editing.id) + '">' + I('archive') + 'Arquivar hábito</button></div>' : ''));
   }
 
   function taskForm(c, ov) {
@@ -40,13 +40,13 @@
       '<div class="field"><label for="f-title">Título</label><input id="f-title" maxlength="200" value="' + esc(d.t) + '" autocomplete="off"></div>' +
       '<div class="field"><label for="f-date">Data</label><input id="f-date" type="date" value="' + esc(d.date) + '"></div>' +
       '<div class="field"><label for="f-time">Horário (opcional)</label><input id="f-time" type="time" value="' + esc(d.time) + '"></div>' +
-      '<div class="field"><label class="row-flex" style="gap:12px;min-height:44px;font-size:1rem;color:var(--tx)"><input id="f-prio" type="checkbox" style="width:24px;height:24px;min-height:0"' + (d.prio ? ' checked' : '') + '><span>' + I('flag') + ' Prioridade alta</span></label></div>' +
+      '<div class="field"><label class="check-field"><input id="f-prio" type="checkbox"' + (d.prio ? ' checked' : '') + '><span class="check-label">' + I('flag') + 'Prioridade alta</span></label></div>' +
       errBox(ov.error) + '<div class="actions"><button class="btn" data-a="close">Cancelar</button><button class="btn primary" data-a="tsave">Salvar</button></div>' +
       (editing ? '<div class="actions"><button class="btn danger" data-a="tdelask" data-id="' + esc(ov.id) + '">' + I('trash') + 'Excluir tarefa</button></div>' : ''));
   }
 
   function confirm(c, ov) {
-    return sheet('confirm', esc(ov.title), '<p style="margin:6px 0 14px">' + esc(ov.body) + '</p><div class="actions"><button class="btn" data-a="close" id="cf-cancel">Cancelar</button><button class="btn ' + (ov.danger ? 'danger solid' : 'primary') + '" data-a="yes">' + esc(ov.label) + '</button></div>', ' role="alertdialog"');
+    return sheet('confirm', esc(ov.title), '<p style="margin:6px 0 14px">' + esc(ov.body) + '</p><div class="actions"><button class="btn" data-a="close" id="cf-cancel">Cancelar</button><button class="btn ' + (ov.danger ? 'danger solid' : 'primary') + '" data-a="yes">' + esc(ov.label) + '</button></div>', 'alertdialog');
   }
 
   function importSheet(c, ov) {
@@ -67,19 +67,19 @@
   function detail(c, ov) {
     const gl = c.s.goals.find((x) => x.id === ov.id);
     if (!gl) return '';
-    const st = H.stats(c.s, gl, c.today), u = gl.type === 'weekly' ? 'sem.' : 'dias';
+    const st = H.stats(c.s, gl, c.today), u = (n) => (gl.type === 'weekly' ? 'sem.' : n === 1 ? 'dia' : 'dias');
     const rule = gl.type === 'check' ? 'Sim ou não, por dia' : fmt(gl.target) + ' ' + esc(gl.unit) + (gl.type === 'weekly' ? ' por semana' : ' por dia');
     return '<div class="fullpage" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><div class="page"><div class="topbar"><button class="icon-btn" data-a="close" aria-label="Voltar">' + I('chevron-left') + '</button><button class="btn sm" data-a="hedit" data-id="' + esc(gl.id) + '">' + I('edit') + 'Editar</button></div>' +
       '<div class="eyebrow">' + rule + '</div><h1 id="dlg-t" style="margin:4px 0 16px">' + (gl.emoji ? esc(gl.emoji) + ' ' : '') + esc(gl.name) + '</h1>' +
-      '<div class="stat-grid">' + [[st.current + ' ' + u, 'Sequência atual'], [st.best + ' ' + u, 'Melhor sequência'], [st.pct + '%', 'Conclusão']].map((x) => '<div class="card flat stat"><div class="stat-v">' + x[0] + '</div><div class="small muted">' + x[1] + '</div></div>').join('') + '</div>' +
+      '<div class="stat-grid">' + [[st.current + ' ' + u(st.current), 'Sequência atual'], [st.best + ' ' + u(st.best), 'Melhor sequência'], [st.pct + '%', 'Conclusão']].map((x) => '<div class="card flat stat"><div class="stat-v">' + x[0] + '</div><div class="small muted">' + x[1] + '</div></div>').join('') + '</div>' +
       '<h2 style="margin-bottom:8px">Últimos 12 meses</h2><div class="card flat">' + V.heat(c, gl, '12m') + '</div>' + '<p class="small muted" style="margin-top:8px">Início do hábito: ' + gl.start.split('-').reverse().join('/') + '.' + (gl.type === 'weekly' ? ' Em metas semanais, desmarcar remove só o registro do dia escolhido.' : '') + '</p></div></div>';
   }
 
   function noteEditor(c, ov) {
     const n = ov.note;
-    return '<div class="fullpage editor" style="--nc:' + (n.c ? V.NOTE_COLORS[n.c] : 'transparent') + '" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><div class="page"><h2 id="dlg-t" class="sr">Editar nota</h2><div class="topbar"><button class="btn ghost" data-a="nsave">' + I('chevron-left') + 'Concluir</button><div class="row-flex"><button class="icon-btn" data-a="npin" aria-pressed="' + !!n.pin + '" aria-label="' + (n.pin ? 'Desafixar nota' : 'Fixar nota') + '">' + I('pin') + (n.pin ? '<span class="sr">Fixada</span>' : '') + '</button><button class="icon-btn" data-a="ndelask" aria-label="Excluir nota">' + I('trash') + '</button></div></div>' +
+    return '<div class="fullpage editor' + (n.c ? ' tinted' : '') + '"' + (n.c ? ' style="--nc:' + V.NOTE_COLORS[n.c] + '"' : '') + ' role="dialog" aria-modal="true" aria-labelledby="dlg-t"><div class="page"><h2 id="dlg-t" class="sr">Editar nota</h2><div class="topbar"><button class="btn ghost" data-a="nsave">' + I('chevron-left') + 'Concluir</button><div class="row-flex"><button class="icon-btn" data-a="npin" aria-pressed="' + (n.pin ? 'true' : 'false') + '" aria-label="' + (n.pin ? 'Desafixar nota' : 'Fixar nota') + '">' + I('pin') + (n.pin ? '<span class="sr">Fixada</span>' : '') + '</button><button class="icon-btn" data-a="ndelask" aria-label="Excluir nota">' + I('trash') + '</button></div></div>' +
       '<label class="sr" for="nt">Título</label><input id="nt" class="title-in" placeholder="Título" maxlength="200" value="' + esc(n.t) + '"><label class="sr" for="nb">Texto da nota</label><textarea id="nb" class="body-in" placeholder="Escreva uma nota…">' + esc(n.b) + '</textarea>' +
-      '<div class="field" style="margin-top:12px"><span class="lbl">Cor</span><div class="swatches" role="group" aria-label="Cor da nota">' + V.NOTE_COLORS.map((col, i) => '<button type="button" data-a="ncol" data-v="' + i + '" style="--c:' + (col || 'var(--sf)') + '" aria-pressed="' + (n.c === i) + '" aria-label="' + V.NOTE_COLOR_NAMES[i] + '">' + I('check') + '</button>').join('') + '</div></div>' +
+      '<div class="field" style="margin-top:12px"><span class="lbl">Cor</span><div class="swatches" role="group" aria-label="Cor da nota">' + V.NOTE_COLORS.map((col, i) => '<button type="button"' + (col ? '' : ' class="none"') + ' data-a="ncol" data-v="' + i + '" style="--c:' + (col || 'var(--sf2)') + '" aria-pressed="' + (n.c === i) + '" aria-label="' + V.NOTE_COLOR_NAMES[i] + '">' + I('check') + '</button>').join('') + '</div></div>' +
       '<div class="field"><label for="ntg">Etiquetas (separadas por vírgula)</label><input id="ntg" value="' + esc(n.tags.join(', ')) + '" autocomplete="off"></div></div></div>';
   }
 

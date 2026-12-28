@@ -66,9 +66,12 @@
     const target = type === 'check' ? 1 : Math.round(num(r.target, 1, 1e7, 1));
     let targets = Array.isArray(r.targets) ? r.targets.filter((t) => isObj(t) && D.isKey(t.from) && typeof t.target === 'number' && t.target >= 1).map((t) => ({ from: t.from, target: Math.round(Math.min(1e7, t.target)) })) : [];
     targets.sort((a, b) => D.cmp(a.from, b.from));
+    const byFrom = new Map();
+    targets.forEach((t) => byFrom.set(t.from, t));
+    targets = [...byFrom.values()];
     if (!targets.length) targets = [{ from: start, target }];
-    else if (type !== 'check') { /* mantém histórico; o alvo atual é o último */ }
-    return { ...(D.isKey(r.end) ? { end: r.end } : {}), ...(D.isKey(r.archived) ? { archived: r.archived } : {}),  id: r.id, name, emoji: str(r.emoji, 8), color: COLOR_RE.test(r.color) ? r.color : COLORS[0], type, target: type === 'check' ? 1 : targets[targets.length - 1].target, unit: str(r.unit, 20), start, targets: type === 'check' ? [{ from: start, target: 1 }] : targets };
+    const end = D.isKey(r.end) && r.end >= start ? r.end : null;
+    return { ...(end ? { end } : {}), ...(D.isKey(r.archived) ? { archived: r.archived } : {}), id: r.id, name, emoji: str(r.emoji, 8), color: COLOR_RE.test(r.color) ? r.color : COLORS[0], type, target: type === 'check' ? 1 : targets[targets.length - 1].target, unit: str(r.unit, 20), start, targets: type === 'check' ? [{ from: start, target: 1 }] : targets };
   }
   function buildTask(r) {
     const t = str(r.t, 200).trim();
@@ -118,11 +121,9 @@
     const awards = lg && Array.isArray(lg.awards) ? lg.awards : [];
     const migratedAt = Date.now();
     const awardedKeys = new Set();
-    let sumAwards = 0;
     awards.forEach((a, i) => {
       if (!isObj(a) || typeof a.key !== 'string' || typeof a.amount !== 'number' || !Number.isFinite(a.amount)) return;
       awardedKeys.add(a.key);
-      sumAwards += Math.round(a.amount);
       game.ledger.push({ id: 'mig-a' + i, key: a.key.slice(0, 160), kind: 'award', src: srcFromKey(a.key), amount: Math.round(a.amount), label: str(a.label, 200), date: D.dateFromTs(a.at), at: num(a.at, 0, 8.64e15, migratedAt) });
     });
     const claimed = lg && isObj(lg.claimedKeys) ? lg.claimedKeys : deriveLegacyKeys(s);

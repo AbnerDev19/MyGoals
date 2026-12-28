@@ -38,6 +38,12 @@
   const deleteHabit = (s, id) => withXp(s, () => ({ ok: H.remove(s, id) }));
 
   const archiveHabit = (s, id) => withXp(s, (today) => { const x = s.goals.find((y) => y.id === id); if (x) x.archived = today; return { ok: !!x }; });
+  const unarchiveHabit = (s, id) => withXp(s, () => {
+    const x = s.goals.find((y) => y.id === id);
+    if (!x) return { ok: false, error: 'Hábito não encontrado.' };
+    delete x.archived;
+    return {};
+  });
   const createTask = (s, input) => withXp(s, () => T.create(s, input));
   const updateTask = (s, id, input) => withXp(s, () => T.update(s, id, input));
   const toggleTask = (s, id) => withXp(s, (today) => {
@@ -115,11 +121,12 @@
       D.dayKeysBetween(start, D.addKey(todayKey, -1)).forEach((k) => { if (rnd() < d[6]) s.e[id][k] = d[3] === 'check' ? 1 : d[3] === 'weekly' ? Math.round(20 + rnd() * 30) : Math.round(d[4] * (0.5 + rnd() * 0.5)); });
     });
     s.tasks.push({ id: 'sample-t1', t: 'Enviar relatório', emoji: '', date: todayKey, time: '10:00', done: false, doneAt: null, prio: 1 }, { id: 'sample-t2', t: 'Ligar para o cliente', emoji: '', date: todayKey, time: '', done: true, doneAt: todayKey, prio: 0 });
-    s.notes.push({ id: 'sample-n1', t: 'Ideias do app', b: 'Gamificar com XP e níveis.', c: 3, tags: ['projetos'], pin: true, ts: D.now().getTime() });
+    const nts = D.now().getTime();
+    s.notes.push({ id: 'sample-n1', t: 'Ideias do app', b: 'Gamificar com XP e níveis.', c: 3, tags: ['projetos'], pin: true, ts: nts, createdAt: nts });
     s.game.ledger.push({ id: 'sample-open', key: 'opening', kind: 'opening', src: 'legacy', amount: 120, label: 'Saldo inicial dos dados de exemplo', date: null, at: D.now().getTime() });
     return s;
   }
 
-  MG.actions = { toggleHabit, adjustHabit, createHabit, updateHabit, deleteHabit, archiveHabit, createTask, updateTask, toggleTask, deleteTask, saveNote, deleteNote, newNote, claimMission, setName, setTheme, describe, sampleState };
+  MG.actions = { toggleHabit, adjustHabit, createHabit, updateHabit, deleteHabit, archiveHabit, unarchiveHabit, createTask, updateTask, toggleTask, deleteTask, saveNote, deleteNote, newNote, claimMission, setName, setTheme, describe, sampleState };
   if (typeof module !== 'undefined') module.exports = MG.actions;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

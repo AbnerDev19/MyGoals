@@ -3,12 +3,18 @@ package com.abner.mygoals;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
@@ -19,9 +25,16 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Atividade única do MyGoals: hospeda a interface web empacotada em assets/www.
@@ -38,21 +51,36 @@ public class MainActivity extends Activity {
     private static final String APP_URL_PREFIX = "file:///android_asset/www/";
     private static final int REQ_FILE_PICKER = 1207;
     private static final int REQ_SAVE_FILE = 1208;
+    private static final String PENDING_BACKUP_FILE = "pending_backup.json";
+    private static final String STATE_PENDING_BACKUP_PATH = "pending_backup_path";
+    private static final String STATE_SAVE_IN_FLIGHT = "save_in_flight";
+    private static final String DEFAULT_BACKUP_NAME = "mygoals-backup.json";
+    private static final int MAX_BACKUP_NAME_LENGTH = 180;
 
+    private FrameLayout root;
     private WebView webView;
     private ValueCallback<Uri[]> uploadCallback;
-    private String pendingSaveContent;
+    private String pendingBackupPath;
+    private boolean saveInFlight;
+    private ExecutorService ioExecutor;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            pendingBackupPath = savedInstanceState.getString(STATE_PENDING_BACKUP_PATH);
+            saveInFlight = pendingBackupPath != null
+                    && savedInstanceState.getBoolean(STATE_SAVE_IN_FLIGHT, true);
+        }
         boolean night = isNightMode();
+        int bg = backgroundColor(night);
         applySystemBars(night);
+        getWindow().setBackgroundDrawable(new ColorDrawable(bg));
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(backgroundColor(night));
+        root = new FrameLayout(this);
+        root.setBackgroundColor(bg);
         webView = new WebView(this);
-        webView.setBackgroundColor(backgroundColor(night));
+        webView.setBackgroundColor(bg);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
@@ -63,8 +91,9 @@ public class MainActivity extends Activity {
         // Assets em file:///android_asset continuam acessíveis com estas opções desligadas.
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        settings.setAllowFileAccessFromFileURLs(false);
-        settings.setAllowUniversalAccessFromFileURLs(false);
+        if (Build.VERSION.SDK_INT < 30) {
+            disableLegacyFileUrlAccess(settings);
+        }
         settings.setBlockNetworkLoads(true);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
@@ -119,18 +148,49 @@ public class MainActivity extends Activity {
         return mode == Configuration.UI_MODE_NIGHT_YES;
     }
 
+    /** API 30+ já desabilita estes flags por padrão; mantido para API 23–29. */
+    @SuppressWarnings("deprecation")
+    private static void disableLegacyFileUrlAccess(WebSettings settings) {
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+    }
+
     private static int backgroundColor(boolean dark) {
-        return dark ? Color.rgb(17, 17, 26) : Color.rgb(245, 246, 252);
+        return dark ? Color.rgb(17, 19, 23) : Color.rgb(245, 245, 247);
     }
 
     private void applySystemBars(boolean dark) {
         int color = backgroundColor(dark);
+        if (Build.VERSION.SDK_INT < 35) {
+            setSystemBarColorsLegacy(color);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().getDecorView();
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(dark ? 0 : mask, mask);
+            }
+        } else {
+            applyLightBarsLegacy(dark);
+        }
+    }
+
+    /** Necessário em targetSdk 34 / API < 35; em targetSdk 35+ edge-to-edge substitui isto. */
+    @SuppressWarnings("deprecation")
+    private void setSystemBarColorsLegacy(int color) {
         getWindow().setStatusBarColor(color);
         getWindow().setNavigationBarColor(color);
+    }
+
+    /** Fallback para API 23–29 antes do WindowInsetsController (API 30+). */
+    @SuppressWarnings("deprecation")
+    private void applyLightBarsLegacy(boolean dark) {
         int flags = 0;
         if (!dark) {
             flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
+            if (Build.VERSION.SDK_INT >= 26) {
                 flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             }
         }
@@ -141,6 +201,7 @@ public class MainActivity extends Activity {
     private class LocalOnlyClient extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (request == null || request.getUrl() == null) return true;
             return !isAllowed(request.getUrl().toString());
         }
 
@@ -157,8 +218,15 @@ public class MainActivity extends Activity {
         @TargetApi(26)
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-            // O processo de renderização morreu (ex.: pouca memória). Recria a tela;
-            // os dados ficam no localStorage e são recarregados.
+            // O processo de renderização morreu (ex.: pouca memória). Destaca a WebView
+            // antes de recriar a tela; os dados ficam no localStorage e são recarregados.
+            if (view != null) {
+                detachFromParent(view);
+                if (view == webView) {
+                    webView = null;
+                }
+                view.destroy();
+            }
             recreate();
             return true;
         }
@@ -170,25 +238,141 @@ public class MainActivity extends Activity {
         public void setSystemBars(final boolean dark) {
             runOnUiThread(() -> {
                 applySystemBars(dark);
-                if (webView != null) webView.setBackgroundColor(backgroundColor(dark));
+                int bg = backgroundColor(dark);
+                getWindow().setBackgroundDrawable(new ColorDrawable(bg));
+                if (root != null) root.setBackgroundColor(bg);
+                if (webView != null) webView.setBackgroundColor(bg);
             });
         }
 
         @JavascriptInterface
         public void saveFile(final String fileName, final String content) {
             runOnUiThread(() -> {
-                pendingSaveContent = content;
-                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("application/json");
-                intent.putExtra(Intent.EXTRA_TITLE, fileName);
-                try {
-                    startActivityForResult(intent, REQ_SAVE_FILE);
-                } catch (ActivityNotFoundException error) {
-                    pendingSaveContent = null;
-                    notifySaveResult(false);
+                if (isFinishing() || isDestroyed() || saveInFlight) {
+                    return;
                 }
+                if (content == null) {
+                    notifySaveResult(false);
+                    return;
+                }
+                saveInFlight = true;
+                final String safeName = sanitizeFileName(fileName);
+                final File cacheFile = pendingBackupFile();
+                final byte[] payload = content.getBytes(StandardCharsets.UTF_8);
+                getIoExecutor().execute(() -> {
+                    boolean cached = writeCacheFile(cacheFile, payload);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) {
+                            saveInFlight = false;
+                            pendingBackupPath = null;
+                            deleteQuietly(cacheFile);
+                            return;
+                        }
+                        if (!cached) {
+                            saveInFlight = false;
+                            pendingBackupPath = null;
+                            deleteQuietly(cacheFile);
+                            notifySaveResult(false);
+                            return;
+                        }
+                        pendingBackupPath = cacheFile.getAbsolutePath();
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/json");
+                        intent.putExtra(Intent.EXTRA_TITLE, safeName);
+                        try {
+                            startActivityForResult(intent, REQ_SAVE_FILE);
+                        } catch (ActivityNotFoundException error) {
+                            saveInFlight = false;
+                            pendingBackupPath = null;
+                            deleteQuietly(cacheFile);
+                            notifySaveResult(false);
+                        }
+                    });
+                });
             });
+        }
+    }
+
+    private ExecutorService getIoExecutor() {
+        if (ioExecutor == null || ioExecutor.isShutdown()) {
+            ioExecutor = Executors.newSingleThreadExecutor();
+        }
+        return ioExecutor;
+    }
+
+    private File pendingBackupFile() {
+        return new File(getCacheDir(), PENDING_BACKUP_FILE);
+    }
+
+    private File resolvePendingBackupFile() {
+        File fallback = pendingBackupFile();
+        if (pendingBackupPath == null) return fallback;
+        File saved = new File(pendingBackupPath);
+        return fallback.getAbsolutePath().equals(saved.getAbsolutePath()) ? saved : fallback;
+    }
+
+    private static String sanitizeFileName(String fileName) {
+        if (fileName == null) return DEFAULT_BACKUP_NAME;
+        String cleaned = fileName.trim().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        boolean hasJsonExt = cleaned.toLowerCase(Locale.ROOT).endsWith(".json");
+        String initialStem = hasJsonExt ? cleaned.substring(0, cleaned.length() - 5).trim() : cleaned;
+        if (initialStem.isEmpty() || initialStem.matches("^\\.+$")) {
+            return DEFAULT_BACKUP_NAME;
+        }
+        if (cleaned.length() > MAX_BACKUP_NAME_LENGTH) {
+            String ext = hasJsonExt ? cleaned.substring(cleaned.length() - 5) : "";
+            int maxStem = MAX_BACKUP_NAME_LENGTH - ext.length();
+            String stem = cleaned.substring(0, maxStem).trim();
+            if (!stem.isEmpty() && Character.isHighSurrogate(stem.charAt(stem.length() - 1))) {
+                stem = stem.substring(0, stem.length() - 1).trim();
+            }
+            if (stem.isEmpty() || stem.matches("^\\.+$")) {
+                return DEFAULT_BACKUP_NAME;
+            }
+            cleaned = stem + ext;
+        }
+        return cleaned;
+    }
+
+    private static boolean writeCacheFile(File file, byte[] payload) {
+        try (OutputStream out = new FileOutputStream(file, false)) {
+            out.write(payload);
+            out.flush();
+            return true;
+        } catch (IOException | SecurityException error) {
+            return false;
+        }
+    }
+
+    private static boolean copyFileToUri(File source, ContentResolver resolver, Uri targetUri) {
+        if (!source.isFile()) return false;
+        try (InputStream in = new FileInputStream(source);
+                OutputStream out = resolver.openOutputStream(targetUri, "wt")) {
+            if (out == null) return false;
+            byte[] buffer = new byte[16 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            out.flush();
+            return true;
+        } catch (IOException | SecurityException error) {
+            return false;
+        }
+    }
+
+    private static void deleteQuietly(File file) {
+        if (file != null && file.exists()) {
+            // Best-effort cleanup of internal cache payload.
+            file.delete();
+        }
+    }
+
+    private static void detachFromParent(View view) {
+        ViewParent parent = view.getParent();
+        if (parent instanceof ViewGroup) {
+            ((ViewGroup) parent).removeView(view);
         }
     }
 
@@ -196,6 +380,15 @@ public class MainActivity extends Activity {
         if (webView == null) return;
         webView.evaluateJavascript(
                 "window.MGApp&&MGApp.onNativeSave&&MGApp.onNativeSave(" + ok + ")", null);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (pendingBackupPath != null) {
+            outState.putString(STATE_PENDING_BACKUP_PATH, pendingBackupPath);
+        }
+        outState.putBoolean(STATE_SAVE_IN_FLIGHT, saveInFlight);
     }
 
     @Override
@@ -208,23 +401,37 @@ public class MainActivity extends Activity {
                 uploadCallback = null;
             }
         } else if (requestCode == REQ_SAVE_FILE) {
-            String content = pendingSaveContent;
-            pendingSaveContent = null;
-            if (resultCode != RESULT_OK || data == null || data.getData() == null || content == null) {
+            final File sourceFile = resolvePendingBackupFile();
+            pendingBackupPath = null;
+            if (resultCode != RESULT_OK) {
+                // Cancelamento pelo usuário: remove o cache temporário sem exibir erro.
+                saveInFlight = false;
+                deleteQuietly(sourceFile);
+                return;
+            }
+            if (data == null || data.getData() == null) {
+                saveInFlight = false;
+                deleteQuietly(sourceFile);
                 notifySaveResult(false);
                 return;
             }
-            boolean ok = false;
-            try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
-                if (out != null) {
-                    out.write(content.getBytes(StandardCharsets.UTF_8));
-                    out.flush();
-                    ok = true;
+            final Uri targetUri = data.getData();
+            final ContentResolver resolver = getApplicationContext().getContentResolver();
+            getIoExecutor().execute(() -> {
+                boolean ok = false;
+                try {
+                    ok = copyFileToUri(sourceFile, resolver, targetUri);
+                } finally {
+                    deleteQuietly(sourceFile);
                 }
-            } catch (IOException | SecurityException error) {
-                ok = false;
-            }
-            notifySaveResult(ok);
+                final boolean result = ok;
+                runOnUiThread(() -> {
+                    saveInFlight = false;
+                    if (!isFinishing() && !isDestroyed()) {
+                        notifySaveResult(result);
+                    }
+                });
+            });
         }
     }
 
@@ -262,13 +469,23 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (uploadCallback != null) {
+            uploadCallback.onReceiveValue(null);
+            uploadCallback = null;
+        }
         if (webView != null) {
             webView.stopLoading();
             webView.loadUrl("about:blank");
             webView.removeJavascriptInterface("AndroidBridge");
+            detachFromParent(webView);
             webView.destroy();
             webView = null;
         }
+        if (ioExecutor != null) {
+            ioExecutor.shutdown();
+            ioExecutor = null;
+        }
+        root = null;
         super.onDestroy();
     }
 }

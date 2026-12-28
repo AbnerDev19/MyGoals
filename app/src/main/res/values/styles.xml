@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_purple">#6657F5</color>
-    <color name="screen_background">#F5F6FC</color>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <color name="brand_accent">#1A1C1D</color>
+    <color name="screen_background">#F5F5F7</color>
+    <bool name="light_system_bars">true</bool>
+
+    <style name="AppTheme.Base" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">@color/brand_purple</item>
+        <item name="android:colorPrimary">@color/screen_background</item>
+        <item name="android:colorPrimaryDark">@color/screen_background</item>
+        <item name="android:colorAccent">@color/brand_accent</item>
         <item name="android:statusBarColor">@color/screen_background</item>
         <item name="android:navigationBarColor">@color/screen_background</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">@color/screen_background</item>
     </style>
+
+    <style name="AppTheme" parent="AppTheme.Base" />
 </resources>

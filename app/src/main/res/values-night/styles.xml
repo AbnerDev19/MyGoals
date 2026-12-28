@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="screen_background">#11111A</color>
-    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+    <color name="brand_accent">#5AF0B3</color>
+    <color name="screen_background">#111317</color>
+    <bool name="light_system_bars">false</bool>
+
+    <style name="AppTheme.Base" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#A39AFF</item>
+        <item name="android:colorPrimary">@color/screen_background</item>
+        <item name="android:colorPrimaryDark">@color/screen_background</item>
+        <item name="android:colorAccent">@color/brand_accent</item>
         <item name="android:statusBarColor">@color/screen_background</item>
         <item name="android:navigationBarColor">@color/screen_background</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">@color/screen_background</item>
     </style>
