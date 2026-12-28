@@ -24,3 +24,18 @@ h1,h2{font-family:Bric,Inter,sans-serif}
 .tiles circle.prg{stroke:var(--ac)}
 .tiles .val{position:absolute;inset:0;display:grid;place-items:center;font-weight:700}
 .level-card,.journey,.hero{background:#1a1c1d}
+.item.habit,.item.task,.item.prio,.next-card{border-left:1px solid var(--ln)}
+.item.habit::before,.item.task::before,.next-card::before{display:none}
+.item.habit .check{width:52px;height:52px;border-radius:16px;background:color-mix(in srgb,var(--c) 16%,transparent);transition:background .2s,transform .15s}
+.item.habit .check.done{background:var(--c);color:#fff}
+.item.habit .check:active{transform:scale(.9)}
+.glyph{font:700 1.375rem Bric,sans-serif}
+.week{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin-top:8px}
+.week i{aspect-ratio:1;max-width:11px;border-radius:3px;background:var(--sf2)}
+.week i.on{background:var(--c)}.week i.half{background:color-mix(in srgb,var(--c) 45%,var(--sf2))}.week i.off{opacity:.35}
+.insight{display:block;width:100%;text-align:left;background:var(--sf);border:1px solid var(--ln);border-radius:var(--r-l);padding:14px;margin-bottom:8px}
+.track{display:block;height:6px;margin-top:10px;border-radius:9px;background:var(--sf2);overflow:hidden}
+.track i{display:block;height:100%;background:var(--c)}
+.in-right{animation:inR .28s ease-out}.in-left{animation:inL .28s ease-out}
+@keyframes inR{from{opacity:0;transform:translateX(28px)}}
+@keyframes inL{from{opacity:0;transform:translateX(-28px)}}

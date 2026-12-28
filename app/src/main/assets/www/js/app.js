@@ -213,7 +213,7 @@
     usestale() { hold = false; banner('stale', 'error', null); persist(); render(); },
     unarchive(el) { const x = S.goals.find((y) => y.id === el.dataset.id); if (x) { delete x.archived; persist(); render(); } },
     tmove(el) { mutate(() => A.updateTask(S, el.dataset.id, { date: D.todayKey() })); },
-    tab(el) { ui.tab = el.dataset.v; ui.ov = null; render(); g.scrollTo(0, 0); },
+    tab(el) { const at = (v) => TABS.findIndex((t) => t[0] === v), from = at(ui.tab); ui.tab = el.dataset.v; ui.ov = null; render(); g.scrollTo(0, 0); const p = $('app').firstChild; p.classList.add(at(ui.tab) < 0 || at(ui.tab) > from ? 'in-right' : 'in-left'); },
     sel(el) { ui.sel = el.dataset.d; render(); },
     selwk(el) { ui.sel = D.addKey(ui.sel, +el.dataset.v); render(); },
     seltoday() { ui.sel = D.todayKey(); render(); },

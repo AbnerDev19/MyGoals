@@ -26,7 +26,7 @@
     retroFactor: 0.5,
     comebackGapDays: 3
   };
-  const TITLES = ['Iniciante', 'Aprendiz', 'Constante', 'Disciplinado', 'Veterano', 'Mestre', 'Lenda'];
+  const TITLES = 'Iniciante,Aprendiz,Constante,Focado,Disciplinado,Persistente,Dedicado,Determinado,Resiliente,Veterano,Especialista,Estrategista,Inabalável,Mestre,Grão-mestre,Guardião,Sábio,Titã,Campeão,Herói,Mítico,Imortal,Lenda,Lenda suprema'.split(',');
 
   /* ---------- níveis ---------- */
   const levelOf = (xp) => Math.floor(Math.sqrt(Math.max(0, xp) / 50)) + 1;
@@ -120,7 +120,7 @@
   function dailyBonuses(s, todayKey) {
     const out = [];
     const prior = [...activityDays(s)].filter((k) => k < todayKey).sort().pop();
-    const b = award(s.game, { key: 'daily-bonus:' + todayKey, src: 'bonus', amount: RULES.dailyBonus, label: 'Bônus da primeira atividade do dia', date: todayKey });
+    const b = award(s.game, { key: 'daily-bonus:' + todayKey, src: 'bonus', amount: RULES.dailyBonus + Math.min(20, Math.floor(currentStreak(activityDays(s), todayKey) / 7) * 2), label: 'Bônus da primeira atividade do dia', date: todayKey });
     if (b.entry) out.push(b.entry);
     if (prior && D.diffKeys(prior, todayKey) >= RULES.comebackGapDays) {
       const c = award(s.game, { key: 'comeback:' + todayKey, src: 'bonus', amount: RULES.comeback, label: 'Bem-vindo de volta', date: todayKey });
@@ -256,7 +256,28 @@
       ['active_30', 'sparkles', 'Um mês construindo', 'Tenha atividade registrada em 30 dias diferentes.', days.size, 30, 200],
       ['goal_streak_7', 'bolt', 'Ritmo consistente', 'Mantenha uma meta por 7 períodos consecutivos.', maxGoalStreak, 7, 60],
       ['weekly_habits_10', 'rocket', 'Semana produtiva', 'Conclua 10 hábitos/períodos nesta semana.', weekWins, 10, 50]
-    ].map(([id, icon, title, desc, value, target, reward]) => ({ id, icon, title, desc, value, target, reward }));
+    ].concat(tiers(todayKey, { wins, tasks, notes, xp, lvl, streak: Math.max(streak, s.game.bestStreak || 0), days, dailyClaims, weeklyClaims, maxGoalStreak })).map(([id, icon, title, desc, value, target, reward]) => ({ id, icon, title, desc, value, target, reward }));
+  }
+  /* Trilhas de longo prazo e 12 selos mensais, que se renovam a cada ano. */
+  function tiers(todayKey, v) {
+    const track = (id, icon, name, desc, value, steps) => steps.map((n, i) => [id + '_' + n, icon, name + ' ' + ['I', 'II', 'III', 'IV', 'V', 'VI'][i], desc.replace('#', n), value, n, 50 * (i + 2)]);
+    const year = todayKey.slice(0, 4);
+    const months = 'Janeiro,Fevereiro,Março,Abril,Maio,Junho,Julho,Agosto,Setembro,Outubro,Novembro,Dezembro'.split(',').map((name, i) => {
+      const m = year + '-' + String(i + 1).padStart(2, '0');
+      return ['mes_' + m.replace('-', '_'), 'calendar-check', name + ' de ' + year, 'Tenha 20 dias ativos neste mês.', [...v.days].filter((k) => k.startsWith(m)).length, 20, 150];
+    });
+    return [].concat(
+      track('seq', 'flame', 'Chama', 'Alcance # dias seguidos.', v.streak, [60, 90, 120, 180, 270, 365]),
+      track('feitos', 'tree', 'Floresta', 'Conclua # metas de hábito.', v.wins, [250, 500, 1000, 1500, 2000]),
+      track('tarefas', 'hammer', 'Realizador', 'Finalize # tarefas.', v.tasks, [100, 250, 500, 1000]),
+      track('notas', 'book', 'Cronista', 'Guarde # notas.', v.notes, [60, 100, 200, 365]),
+      track('pontos', 'gem', 'Tesouro', 'Ganhe # XP.', v.xp, [10000, 25000, 50000, 100000]),
+      track('nivel', 'trophy', 'Ascensão', 'Alcance o nível #.', v.lvl, [15, 20, 30, 40, 50]),
+      track('ativos', 'sun', 'Presença', 'Registre atividade em # dias.', v.days.size, [60, 100, 180, 270, 365]),
+      track('diarias', 'target', 'Caçador', 'Resgate # missões diárias.', v.dailyClaims, [30, 60, 100, 200, 300]),
+      track('semanais', 'map', 'Estrategista', 'Resgate # missões semanais.', v.weeklyClaims, [12, 26, 40, 52]),
+      track('ritmo', 'bolt', 'Ritmo', 'Mantenha um hábito por # períodos seguidos.', v.maxGoalStreak, [14, 30, 60, 100, 180, 365]),
+      months);
   }
   function achievements(s, todayKey) {
     return achievementDefs(s, todayKey).map((a) => ({ ...a, unlocked: !!s.game.unlocked[a.id], unlockedAt: s.game.unlocked[a.id] || null, ready: a.value >= a.target, progress: Math.min(a.value, a.target), pct: Math.min(100, Math.round((a.value / a.target) * 100)) }));

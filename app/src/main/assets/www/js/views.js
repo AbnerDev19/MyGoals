@@ -35,9 +35,9 @@
       '<button class="step" data-a="hdec" data-id="' + esc(gl.id) + '" data-d="' + key + '" aria-label="Diminuir ' + esc(gl.name) + '"' + (future ? ' disabled' : '') + '>' + I('minus') + '</button>' +
       '<button class="step" data-a="hinc" data-id="' + esc(gl.id) + '" data-d="' + key + '" aria-label="Aumentar ' + esc(gl.name) + '"' + (future ? ' disabled' : '') + '>' + I('plus') + '</button>';
     return '<div class="item habit' + (it.done ? ' done' : '') + '" style="--c:' + gl.color + '">' +
-      '<button class="check' + (it.done ? ' done' : '') + '" data-a="htog" data-id="' + esc(gl.id) + '" data-d="' + key + '" aria-pressed="' + it.done + '" aria-label="' + esc(label) + '"' + (future ? ' disabled' : '') + '>' + ring(it.ratio) + (it.done ? I('check', 'mark') : '') + '</button>' +
-      '<button class="main" data-a="hdet" data-id="' + esc(gl.id) + '"><span class="title">' + (gl.emoji ? esc(gl.emoji) + ' ' : '') + esc(gl.name) + '</span>' +
-      '<span class="meta"><span>' + I('repeat') + freq + '</span><span>' + prog + '</span>' + streak + (future ? '<span>Data futura</span>' : '') + '</span></button>' + steppers + '</div>';
+      '<button class="check' + (it.done ? ' done' : '') + '" data-a="htog" data-id="' + esc(gl.id) + '" data-d="' + key + '" aria-pressed="' + it.done + '" aria-label="' + esc(label) + '"' + (future ? ' disabled' : '') + '>' + '<span class="glyph">' + (it.done ? I('check') : esc(gl.emoji || gl.name.charAt(0).toUpperCase())) + '</span>' + '</button>' +
+      '<button class="main" data-a="hdet" data-id="' + esc(gl.id) + '"><span class="title">' + esc(gl.name) + '</span>' +
+      '<span class="meta"><span>' + I('repeat') + freq + '</span><span>' + prog + '</span>' + streak + (future ? '<span>Data futura</span>' : '') + '</span><span class="week" aria-hidden="true">' + Array.from({ length: 14 }, (_, i) => { const k = D.addKey(key, i - 13); return '<i class="' + (k < gl.start ? 'off' : H.dayStatus(c.s, gl, k) === 1 ? 'on' : H.valueOn(c.s, gl, k) ? 'half' : '') + '"></i>'; }).join('') + '</span></button>' + steppers + '</div>';
   }
   function taskItem(c, it, key) {
     const t = it.task, overdue = it.state === 'overdue';
@@ -69,6 +69,14 @@
     return '<section class="card next-card" aria-labelledby="nx"><div class="row-flex" style="align-items:flex-start;gap:12px"><div class="icon-wrap">' + I(isTask ? 'clipboard' : 'repeat') + '</div><div class="grow"><div class="eyebrow" id="nx">Próxima ação</div><div class="title" style="font-weight:700;margin-top:2px;overflow-wrap:anywhere">' + esc(n.title) + '</div><div class="meta small muted" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px"><span class="badge' + (n.reason === 'late' ? ' bad' : n.reason === 'priority' ? ' warn' : '') + '">' + NEXT_LABEL[n.reason] + '</span>' + (n.time ? '<span class="row-flex" style="gap:4px">' + I('clock') + n.time + '</span>' : '') + '</div></div></div>' + btn + '</section>';
   }
 
+  function insights(c) {
+    const live = c.s.goals.filter((g) => H.isActiveOn(g, c.today) && !g.archived);
+    const row = (g, text, pct) => '<button class="insight" data-a="hdet" data-id="' + esc(g.id) + '" style="--c:' + g.color + '"><span class="between row-flex"><b>' + esc(g.name) + '</b><span class="small muted">' + text + '</span></span>' + (pct == null ? '' : '<span class="track"><i style="width:' + pct + '%"></i></span>') + '</button>';
+    const ending = live.filter((g) => g.end).sort((a, b) => D.cmp(a.end, b.end)).slice(0, 4).map((g) => { const left = D.diffKeys(c.today, g.end), total = D.diffKeys(g.start, g.end) + 1; return row(g, left ? (left === 1 ? 'falta 1 dia' : 'faltam ' + left + ' dias') : 'último dia', Math.round(100 * (total - left) / total)); }).join('');
+    const old = live.map((g) => [g, D.diffKeys(g.start, c.today) + 1]).filter((x) => x[1] >= 7).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => row(x[0], 'há ' + x[1] + ' dias · ' + H.sequence(c.s, x[0], c.today).filter(Boolean).length + (x[0].type === 'weekly' ? ' semanas' : ' dias') + ' cumpridos')).join('');
+    return (ending ? sectionH('calendar', 'Reta final', '') + ending : '') + (old ? sectionH('flame', 'Há mais tempo com você', '') + old : '');
+  }
+
   /* ---------- HOJE ---------- */
   function hoje(c) {
     const { s, ui, today } = c, sel = ui.sel, isToday = sel === today;
@@ -95,6 +103,7 @@
     if (sum.pendingTasks.length) out += sectionH('clipboard', 'Tarefas', sum.pendingTasks.length) + '<div class="list">' + sum.pendingTasks.map((it) => item(c, it, sel)).join('') + '</div>';
     if (sum.pendingHabits.length) out += sectionH('repeat', 'Hábitos', sum.pendingHabits.length) + '<div class="list">' + sum.pendingHabits.map((it) => item(c, it, sel)).join('') + '</div>';
     if (sum.weekly.length) out += sectionH('calendar-check', 'Metas da semana', sum.weekly.filter((i) => i.done).length + '/' + sum.weekly.length) + '<div class="list">' + sum.weekly.map((it) => item(c, it, sel)).join('') + '</div>';
+    if (isToday) out += insights(c);
     if (sum.doneItems.length) out += '<details class="fold" style="margin-top:20px"><summary><span>Concluídos (' + sum.doneItems.length + ')</span>' + I('chevron-down') + '</summary><div class="list">' + sum.doneItems.map((it) => item(c, it, sel)).join('') + '</div></details>';
     return out;
   }
@@ -203,7 +212,7 @@
     out += '<section class="card setting"><h2>Perfil</h2><div class="row-flex" style="margin:8px 0 14px"><div class="avatar" style="width:64px;height:64px;border-radius:20px' + (s.p.photo ? ';background-image:url(\'' + s.p.photo + '\')' : '') + '" aria-hidden="true">' + (s.p.photo ? '' : esc(((s.p.name || '?')[0]).toUpperCase())) + '</div><div class="stack" style="gap:8px"><button class="btn sm" data-a="photo">' + I('camera') + 'Trocar foto</button>' + (s.p.photo ? '<button class="btn sm ghost" data-a="photorm">Remover foto</button>' : '') + '</div></div><div class="field" style="margin-bottom:0"><label for="nm">Nome</label><input id="nm" value="' + esc(s.p.name) + '" maxlength="40" autocomplete="off" placeholder="Como devemos te chamar?"></div></section>';
     out += '<section class="card setting"><h2>Aparência</h2><p>O tema automático segue o modo escuro do aparelho.</p><div class="seg" role="group" aria-label="Tema">' + themeBtn('auto', 'Auto', 'moonsun') + themeBtn('light', 'Claro', 'sun') + themeBtn('dark', 'Escuro', 'moon') + '</div></section>';
     out += '<section class="card setting"><h2>Como funciona o XP</h2><p>Nível = ⌊√(XP ÷ 50)⌋ + 1. Você tem ' + fmt(xp) + ' XP.</p>' +
-      [['Hábito diário concluído', '+' + R.habitDay], ['Meta semanal concluída', '+' + R.habitWeek], ['Tarefa concluída', '+' + R.task], ['Nova nota', '+' + R.note], ['Primeira atividade do dia', '+' + R.dailyBonus], ['Retomada após 3+ dias parado', '+' + R.comeback]].map((x) => '<div class="kv"><span>' + x[0] + '</span><b>' + x[1] + ' XP</b></div>').join('') +
+      [['Hábito diário concluído', '+' + R.habitDay], ['Meta semanal concluída', '+' + R.habitWeek], ['Tarefa concluída', '+' + R.task], ['Nova nota', '+' + R.note], ['Primeira atividade do dia (+2 por semana seguida, até +25)', '+' + R.dailyBonus], ['Retomada após 3+ dias parado', '+' + R.comeback]].map((x) => '<div class="kv"><span>' + x[0] + '</span><b>' + x[1] + ' XP</b></div>').join('') +
       '<p class="small" style="margin-top:10px">Registros de dias anteriores rendem metade. Desfazer uma ação estorna o XP dela (fica no histórico). Limites diários: ' + R.caps.habit + ' hábitos, ' + R.caps.task + ' tarefas e ' + R.caps.note + ' notas. Missões e conquistas já resgatadas não são desfeitas.</p></section>';
     out += '<section class="card setting"><h2>Backup</h2><p>Seus dados ficam só neste aparelho. Exporte um backup para guardar ou levar para outro aparelho.</p><div class="stack"><button class="btn block" data-a="export">' + I('download') + 'Exportar para arquivo</button><button class="btn block" data-a="copy">' + I('copy') + 'Copiar backup</button><button class="btn block" data-a="importopen">' + I('upload') + 'Importar backup</button></div></section>';
     out += '<section class="card setting"><h2>Dados</h2><div class="kv"><span>Hábitos</span><b>' + s.goals.length + '</b></div><div class="kv"><span>Tarefas</span><b>' + s.tasks.length + '</b></div><div class="kv"><span>Notas</span><b>' + s.notes.length + '</b></div><div class="stack" style="margin-top:14px">' + (snap ? '<button class="btn block" data-a="restoresnap">' + I('undo') + 'Restaurar cópia anterior</button>' : '') + '<button class="btn block danger" data-a="sample">Carregar dados de exemplo</button><button class="btn block danger" data-a="clear">' + I('trash') + 'Começar do zero</button></div><p class="small" style="margin-top:10px">Antes de substituir ou apagar, o app guarda uma cópia automática do que existia (uma única, a mais recente).</p></section>';
