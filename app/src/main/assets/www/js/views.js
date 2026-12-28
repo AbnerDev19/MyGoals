@@ -155,6 +155,7 @@
 
   /* ---------- AGENDA ---------- */
   function agendaItem(c, it, key) {
+    if (!it.time) return item(c, it, key);
     return '<div class="timeline-item">' + '<span class="time">' + (it.time || '') + '</span>' + item(c, it, key) + '</div>';
   }
   function agenda(c) {
